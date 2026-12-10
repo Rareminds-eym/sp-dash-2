@@ -235,7 +235,7 @@ export async function PUT(request, { params }) {
         let educator_id = body.educatorId ?? body.educator_id ?? undefined;
         if (educator_id) {
             const { data: validAdmin, error: lookupError } = await supabaseAdmin
-                .from('admin_users')
+                .from('users')
                 .select('id')
                 .eq('id', educator_id)
                 .maybeSingle();
@@ -249,7 +249,7 @@ export async function PUT(request, { params }) {
             }
 
             if (!validAdmin) {
-                console.info(`[Course API] educator_id '${educator_id}' not in admin_users; setting to null to satisfy foreign key constraint.`);
+                console.info(`[Course API] educator_id '${educator_id}' not in users; setting to null to satisfy foreign key constraint.`);
                 educator_id = null;
             }
         }

@@ -84,7 +84,7 @@ export async function GET(request) {
         const sortBy = url.searchParams.get('sort') || 'date-newest';
 
         // Build query using supabaseAdmin (bypass RLS)
-        // Join with admin_users and users tables to get educator name
+        // Join with users table to get educator name
         let query = supabaseAdmin
             .from('courses')
             .select(`
@@ -92,12 +92,9 @@ export async function GET(request) {
                 duration, university, category, credits, course_type, skill_type, classification, plan_type, target_outcomes, skills_mapped, educator_id,
                 created_at, updated_at,
                 course_skills (skill_name),
-                admin_users (
-                    id,
-                    users (
-                        firstName,
-                        lastName
-                    )
+                users (
+                    firstName,
+                    lastName
                 )
             `, { count: 'exact' })
             .is('deleted_at', null); // Exclude soft-deleted courses
@@ -202,13 +199,13 @@ export async function GET(request) {
         // Map database columns to frontend expected fields (compatible with both LMS and Educator forms)
         const mapped = uniqueCourses.map(c => {
             // Extract educator name from joined data
-            const adminUser = c.admin_users;
-            const user = adminUser?.users;
+            const user = c.users;
             const educatorName = user 
                 ? [user.firstName, user.lastName].filter(Boolean).join(' ') 
                 : null;
             
-            return {                skill_type: c.skill_type,
+            return {
+                skill_type: c.skill_type,
                 classification: c.classification,
                 plan_type: c.plan_type,
                 id: c.course_id,
@@ -418,10 +415,10 @@ export async function POST(request) {
             ? (body.schoolId ?? body.school_id ?? null)
             : (user?.orgId || user?.schoolId || user?.school_id || null);
 
-        // Validate educator_id against admin_users table to prevent foreign key constraint violation (courses_educator_id_fkey)
+        // Validate educator_id against users (courses_educator_id_fkey -> users.id after L7 repoint)
         if (educator_id) {
             const { data: validAdmin, error: lookupError } = await supabaseAdmin
-                .from('admin_users')
+                .from('users')
                 .select('id')
                 .eq('id', educator_id)
                 .maybeSingle();
@@ -435,9 +432,8 @@ export async function POST(request) {
             }
 
             if (!validAdmin) {
-                // SSO user IDs are valid for authentication, but not in legacy admin_users table.
                 // Nullify educator_id to satisfy database foreign key constraint (courses_educator_id_fkey).
-                console.info(`[Course API] educator_id '${educator_id}' not in admin_users; setting to null to satisfy foreign key constraint.`);
+                console.info(`[Course API] educator_id '${educator_id}' not in users; setting to null to satisfy foreign key constraint.`);
                 educator_id = null;
             }
         }
@@ -459,7 +455,8 @@ export async function POST(request) {
                     skills_mapped: skillsCovered.length,
                     total_skills: skillsCovered.length,
                     educator_id,
-                    school_id,                    skill_type: validationResult.data.skill_type,
+                    school_id,
+                    skill_type: validationResult.data.skill_type,
                     classification: validationResult.data.classification,
                     plan_type: validationResult.data.plan_type,
                     course_type: validationResult.data.course_type,
