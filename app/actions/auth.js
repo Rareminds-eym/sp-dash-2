@@ -152,8 +152,8 @@ export async function loginAction(email, password) {
       return { success: false, error: 'Login failed - invalid token payload', status: 500 }
     }
 
-    // Check if user has super_admin or platform_admin role
-    const allowedRoles = ['super_admin', 'platform_admin']
+    // Check if user has super_admin or rm_admin role
+    const allowedRoles = ['super_admin', 'rm_admin']
     const hasAdminRole = user.roles?.some(role => allowedRoles.includes(role)) ?? false
 
     if (!hasAdminRole) {

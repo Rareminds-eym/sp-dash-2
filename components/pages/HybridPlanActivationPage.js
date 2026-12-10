@@ -82,7 +82,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-const ADMIN_ROLES = ['super_admin', 'platform_admin', 'rm_admin']
+const ADMIN_ROLES = ['super_admin', 'rm_admin']
 
 const ORG_TYPES = [
     {
