@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       'admin',
       'super_admin',
       'rm_admin',
-      'platform_admin',
+      'rm_admin',
     ]);
     if (authError || !user) {
       return authError || NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });

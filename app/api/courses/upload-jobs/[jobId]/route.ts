@@ -21,7 +21,7 @@ export async function GET(
     'admin',
     'super_admin',
     'rm_admin',
-    'platform_admin',
+    'rm_admin',
   ]);
   if (authError || !user) {
     return authError || NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
@@ -51,7 +51,7 @@ export async function GET(
     );
     const roles = (user as { roles?: string[]; role?: string }).roles || [];
     const role = (user as { role?: string }).role;
-    const isAdmin = ['admin', 'super_admin', 'rm_admin', 'platform_admin'].some(
+    const isAdmin = ['admin', 'super_admin', 'rm_admin'].some(
       (allowedRole) => roles.includes(allowedRole) || role === allowedRole,
     );
     if (job.ownerId !== uploaderId && !isAdmin) {

@@ -6,7 +6,7 @@ import Logger from '@/lib/logger';
 
 const logger = new Logger('OrganizationsSubscriptionsListAPI');
 
-const ADMIN_ROLES = ['super_admin', 'platform_admin', 'rm_admin'];
+const ADMIN_ROLES = ['super_admin', 'rm_admin'];
 const VALID_ORG_TYPES = ['school', 'college', 'university'];
 
 const PASSWORD_MIN = 10;

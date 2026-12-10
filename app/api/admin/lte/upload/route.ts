@@ -30,7 +30,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<LTEUpload
     // Authenticate admin user
     const { user, error: authError } = await authenticateSSORequest(
       request,
-      ['admin', 'super_admin', 'platform_admin']
+      ['admin', 'super_admin', 'rm_admin']
     );
 
     if (authError || !user) {
