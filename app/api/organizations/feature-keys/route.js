@@ -6,7 +6,7 @@ import Logger from '@/lib/logger';
 
 const logger = new Logger('OrganizationsFeatureKeysAPI');
 
-const ADMIN_ROLES = ['super_admin', 'platform_admin', 'rm_admin'];
+const ADMIN_ROLES = ['super_admin', 'rm_admin'];
 
 /**
  * GET /api/organizations/feature-keys

@@ -54,7 +54,7 @@ export default function UsersPageEnhanced({ currentUser }) {
   const [loading, setLoading] = useState(true)
   const [actionDialog, setActionDialog] = useState({ open: false, user: null, action: null })
   const [addAdminDialog, setAddAdminDialog] = useState(false)
-  const [addAdminForm, setAddAdminForm] = useState({ email: '', fullName: '', role: 'platform_admin' })
+  const [addAdminForm, setAddAdminForm] = useState({ email: '', fullName: '', role: 'rm_admin' })
   const [addAdminLoading, setAddAdminLoading] = useState(false)
   const { toast } = useToast()
   
@@ -118,7 +118,7 @@ export default function UsersPageEnhanced({ currentUser }) {
         active: allUsers.filter(u => u.isActive).length,
         suspended: allUsers.filter(u => !u.isActive).length,
         superAdmins: allUsers.filter(u => u.role === 'super_admin').length,
-        platformAdmins: allUsers.filter(u => u.role === 'platform_admin').length
+        platformAdmins: allUsers.filter(u => u.role === 'rm_admin').length
       })
     } catch (error) {
       console.error('Error fetching overall stats:', error)
@@ -248,7 +248,7 @@ export default function UsersPageEnhanced({ currentUser }) {
         })
         
         // Reset form and close dialog
-        setAddAdminForm({ email: '', fullName: '', role: 'platform_admin' })
+        setAddAdminForm({ email: '', fullName: '', role: 'rm_admin' })
         setAddAdminDialog(false)
         
         // Refresh the user list
@@ -323,7 +323,7 @@ export default function UsersPageEnhanced({ currentUser }) {
   const getRoleBadge = (role) => {
     const colors = {
       super_admin: 'bg-gradient-to-r from-purple-100 to-pink-100 text-purple-700 border border-purple-200 dark:from-purple-900/40 dark:to-pink-900/40 dark:text-purple-300 dark:border-purple-700',
-      platform_admin: 'bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-700 border border-blue-200 dark:from-blue-900/40 dark:to-indigo-900/40 dark:text-blue-300 dark:border-blue-700'
+      rm_admin: 'bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-700 border border-blue-200 dark:from-blue-900/40 dark:to-indigo-900/40 dark:text-blue-300 dark:border-blue-700'
     }
     return colors[role] || 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700'
   }
@@ -449,7 +449,7 @@ export default function UsersPageEnhanced({ currentUser }) {
                 <SelectContent>
                   <SelectItem value="all">All Roles</SelectItem>
                   <SelectItem value="super_admin">Super Admin</SelectItem>
-                  <SelectItem value="platform_admin">Platform Admin</SelectItem>
+                  <SelectItem value="rm_admin">Platform Admin</SelectItem>
                 </SelectContent>
               </Select>
               
@@ -610,7 +610,7 @@ export default function UsersPageEnhanced({ currentUser }) {
                   <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
                     {filters.search || filters.role !== 'all' || filters.active !== 'all' 
                       ? 'Try adjusting your filters to see more results'
-                      : 'The admin_users table is currently empty. Admin users will appear here once they are granted admin roles.'}
+                      : 'No platform admins yet. Admin users will appear here once they are granted admin roles.'}
                   </p>
                 </div>
               )}
@@ -765,7 +765,7 @@ export default function UsersPageEnhanced({ currentUser }) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="platform_admin">
+                  <SelectItem value="rm_admin">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="h-4 w-4 text-blue-600" />
                       <span>Platform Admin</span>
@@ -805,7 +805,7 @@ export default function UsersPageEnhanced({ currentUser }) {
               variant="outline"
               onClick={() => {
                 setAddAdminDialog(false)
-                setAddAdminForm({ email: '', fullName: '', role: 'platform_admin' })
+                setAddAdminForm({ email: '', fullName: '', role: 'rm_admin' })
               }}
               disabled={addAdminLoading}
             >

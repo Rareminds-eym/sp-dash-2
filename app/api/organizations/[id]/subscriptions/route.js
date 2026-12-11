@@ -6,7 +6,7 @@ import Logger from '@/lib/logger';
 
 const logger = new Logger('OrganizationSubscriptionsAPI');
 
-const ADMIN_ROLES = ['super_admin', 'platform_admin', 'rm_admin'];
+const ADMIN_ROLES = ['super_admin', 'rm_admin'];
 
 /**
  * POST /api/organizations/[id]/subscriptions

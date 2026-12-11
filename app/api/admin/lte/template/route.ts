@@ -42,7 +42,7 @@ function toLevelCodeCapabilityPart(capabilityCode: string): string {
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const { user, error: authError } = await authenticateSSORequest(request, ['admin', 'super_admin', 'platform_admin']);
+    const { user, error: authError } = await authenticateSSORequest(request, ['admin', 'super_admin', 'rm_admin']);
     if (authError || !user) return authError || NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
