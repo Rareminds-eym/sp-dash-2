@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 
 
 /**
- * GET /api/users - List admin users from admin_users table with pagination, search, and filters
+ * GET /api/users - List platform admin users (user_roles_shadow) with pagination, search, and filters
  */
 export async function GET(request) {
   try {
@@ -25,31 +25,28 @@ export async function GET(request) {
     const sortBy = url.searchParams.get('sortBy') || 'granted_at';
     const sortOrder = url.searchParams.get('sortOrder') || 'desc';
     
-    // Build the query for admin users using admin client
-    let adminUsersQuery = supabaseAdmin
-      .from('admin_users')
-      .select('*', { count: 'exact' });
-    
-    // Apply role filter
-    if (roleFilter && roleFilter !== 'all') {
-      adminUsersQuery = adminUsersQuery.eq('admin_role', roleFilter);
-    }
-    
-    // Apply sorting
-    const ascending = sortOrder === 'asc';
-    if (sortBy === 'granted_at') {
-      adminUsersQuery = adminUsersQuery.order('granted_at', { ascending });
-    } else if (sortBy === 'admin_role') {
-      adminUsersQuery = adminUsersQuery.order('admin_role', { ascending });
-    }
-    
-    // Execute query with pagination
-    const { data: adminUsers, error: queryError, count } = await adminUsersQuery.range(offset, offset + limit - 1);
-
+    // Admin source (Phase G/L7): user_roles_shadow rows for platform roles.
+    // `platform_admin` (retired phantom) maps to canonical rm_admin.
+    const platformRoles = ['super_admin', 'rm_admin'];
+    const wantedRoles = roleFilter && roleFilter !== 'all'
+      ? [roleFilter === 'platform_admin' ? 'rm_admin' : roleFilter]
+      : platformRoles;
+    const { data: shadowRows, error: queryError } = await supabaseAdmin
+      .from('user_roles_shadow')
+      .select('user_id, role_name, synced_at')
+      .in('role_name', wantedRoles);
     if (queryError) {
       console.error('Error fetching admin users:', queryError);
       return NextResponse.json({ error: 'Failed to fetch admin users', details: queryError }, { status: 500 });
     }
+    const ascending = sortOrder === 'asc';
+    const allAdmins = (shadowRows || [])
+      .map((row) => ({ id: row.user_id, admin_role: row.role_name, granted_by: null, granted_at: row.synced_at }))
+      .sort((a, b) => ascending
+        ? new Date(a.granted_at) - new Date(b.granted_at)
+        : new Date(b.granted_at) - new Date(a.granted_at));
+    const count = allAdmins.length;
+    const adminUsers = allAdmins.slice(offset, offset + limit);
     
     // Fetch user details for all admin users using admin client
     const userIds = (adminUsers || []).map(a => a.id);
@@ -153,34 +150,35 @@ export async function GET(request) {
 }
 
 /**
- * POST /api/users - Create a new admin user in Supabase and admin_users table
+ * POST /api/users - Create a new platform admin via the SSO worker (Phase G/L7).
+ * The account and its platform-org membership are created in sso-auth
+ * (canonical); app-DB profile/shadow rows follow via sync. No Supabase-auth
+ * or admin_users writes remain.
  */
 export async function POST(request) {
   try {
-    const { error, user } = await authenticateSSORequest(request, ['super_admin', 'admin']);
+    const { error } = await authenticateSSORequest(request, ['super_admin', 'admin']);
     if (error) return error;
-    
-    // Parse request body
+
     const body = await request.json();
-    const { email, firstName, lastName, role } = body;
-    
-    // Validate required fields
+    const { email, firstName, lastName } = body;
+    const rawRole = body.role;
+    const role = rawRole === 'platform_admin' ? 'rm_admin' : rawRole;
+
     if (!email || !firstName || !lastName || !role) {
       return NextResponse.json({
         success: false,
         error: 'Email, first name, last name, and role are required'
       }, { status: 400 });
     }
-    
-    // Validate role
-    if (!['super_admin', 'platform_admin'].includes(role)) {
+
+    if (!['super_admin', 'rm_admin'].includes(role)) {
       return NextResponse.json({
         success: false,
-        error: 'Invalid role. Must be super_admin or platform_admin'
+        error: 'Invalid role. Must be super_admin or rm_admin'
       }, { status: 400 });
     }
-    
-    // Validate email format
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       return NextResponse.json({
@@ -188,123 +186,54 @@ export async function POST(request) {
         error: 'Invalid email format'
       }, { status: 400 });
     }
-    
-    // Create user in Supabase Auth with admin client
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      email_confirm: false, // User needs to verify email
-      user_metadata: {
-        firstName: firstName,
-        lastName: lastName,
-        role: 'admin'
-      }
-    });
-    
-    if (authError) {
-      console.error('Error creating user in Supabase Auth:', authError);
+
+    const { createSSOServiceClient } = await import('@/lib/sso-service-client');
+    const sso = await createSSOServiceClient();
+    const PLATFORM_ORG_ID = '00000000-0000-0000-0000-000000000001';
+
+    let created;
+    try {
+      created = await sso.createMember({
+        email,
+        password: crypto.randomUUID(),
+        role,
+        org_id: PLATFORM_ORG_ID,
+        user_metadata: { firstName, lastName, role: 'admin' },
+      });
+    } catch (createError) {
+      console.error('Error creating admin user via SSO:', createError);
       return NextResponse.json({
         success: false,
-        error: authError.message || 'Failed to create user in authentication system'
+        error: createError?.message || 'Failed to create admin user'
       }, { status: 500 });
     }
-    
-    const newUserId = authData.user.id;
-    
-    try {
-      // Insert user record in users table using supabaseAdmin
-      // Set isActive to false until they verify their email and set password
-      // Assign to Rareminds organization by default
-      const { error: userInsertError } = await supabaseAdmin
-        .from('users')
-        .insert({
-          id: newUserId,
-          email: email,
-          firstName: firstName,
-          lastName: lastName,
-          role: 'platform_admin', // Set role as platform_admin for admin users
-          isActive: false,
-          organizationId: '3c5c2637-9f1e-4b68-83a3-bdc4d1a92f00', // Rareminds organization
-          createdAt: new Date().toISOString(),
-          metadata: {
-            emailVerificationPending: true
-          }
-        });
-      
-      if (userInsertError) {
-        console.error('Error inserting user in users table:', userInsertError);
-        // Rollback: Delete the auth user
-        await supabaseAdmin.auth.admin.deleteUser(newUserId);
-        return NextResponse.json({
-          success: false,
-          error: 'Failed to create user record'
-        }, { status: 500 });
-      }
-      
-      // Insert admin role in admin_users table
-      const { error: adminInsertError } = await supabaseAdmin
-        .from('admin_users')
-        .insert({
-          id: newUserId,
-          admin_role: role,
-          granted_by: user?.id || null,
-          granted_at: new Date().toISOString()
-        });
-      
-      if (adminInsertError) {
-        console.error('Error inserting admin role:', adminInsertError);
-        // Rollback: Delete user from users table and auth
-        await supabaseAdmin.from('users').delete().eq('id', newUserId);
-        await supabaseAdmin.auth.admin.deleteUser(newUserId);
-        return NextResponse.json({
-          success: false,
-          error: 'Failed to assign admin role'
-        }, { status: 500 });
-      }
-      
-      // Construct the base URL dynamically from the request
-      const requestUrl = new URL(request.url);
-      const baseUrl = `${requestUrl.protocol}//${requestUrl.host}`;
 
-      // Send password reset email to the new admin
-      const { error: resetError } = await supabaseAdmin.auth.resetPasswordForEmail(email, {
-        redirectTo: `${baseUrl}/reset-password`
-      });
-      
-      if (resetError) {
-        console.error('Error sending password reset email:', resetError);
-        // Don't rollback - user is created, just notify about email issue
-        return NextResponse.json({
-          success: true,
-          message: `Admin user created successfully, but failed to send password reset email: ${resetError.message || 'Unknown error'}. Please contact the user directly.`,
-          data: {
-            id: newUserId,
-            email,
-            role,
-            firstName,
-            lastName
-          },
-          emailError: resetError.message || 'Unknown error'
-        });
+    const newUserId = created?.user_id;
+    let emailError = null;
+    try {
+      const resetResult = await sso.forgotPassword({ email, correlationId: crypto.randomUUID() });
+      if (resetResult && resetResult.kind && resetResult.kind !== 'succeeded' && resetResult.kind !== 'accepted') {
+        emailError = resetResult.code || 'password reset request not accepted';
       }
-      
+    } catch (resetError) {
+      emailError = resetError?.message || 'Failed to send password reset email';
+    }
+
+    if (emailError) {
       return NextResponse.json({
         success: true,
-        message: `Admin user created successfully. Password reset email sent to ${email}`,
-        data: {
-          id: newUserId,
-          email,
-          role,
-          firstName,
-          lastName
-        }
+        message: `Admin user created successfully, but failed to send password reset email: ${emailError}. Please contact the user directly.`,
+        data: { id: newUserId, email, role, firstName, lastName },
+        emailError,
       });
-      
-    } catch (innerError) {
-      // Rollback: Delete the auth user if any error occurs
-      await supabaseAdmin.auth.admin.deleteUser(newUserId);
-      throw innerError;
     }
-    
+
+    return NextResponse.json({
+      success: true,
+      message: `Admin user created successfully. Password reset email sent to ${email}`,
+      data: { id: newUserId, email, role, firstName, lastName }
+    });
+
   } catch (error) {
     console.error('Error in POST /api/users:', error);
     return handleError(error, 'Create Admin User');

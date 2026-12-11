@@ -7,7 +7,7 @@ const MAX_BYTES = 500 * 1024 * 1024;
 
 /** Import publicly accessible Google Docs/Slides through the normal R2 upload flow. */
 export async function POST(request: NextRequest) {
-  const { user, error } = await authenticateSSORequest(request, ['admin', 'super_admin', 'rm_admin', 'platform_admin']);
+  const { user, error } = await authenticateSSORequest(request, ['admin', 'super_admin', 'rm_admin']);
   if (error || !user) return error || NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   try {
     const body = await request.json() as { url?: string; name?: string };

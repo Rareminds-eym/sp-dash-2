@@ -42,7 +42,7 @@ const draftEnvelope = z.object({
     }).passthrough()
   }).passthrough()
 }).strict();
-const operationReference = { schemaVersion: z.literal(1), operationId: reference, hybridPlanId: reference, approvalReference: z.string().min(1).max(500) };
+const operationReference = { schemaVersion: z.literal(1), operationId: reference, approvalReference: z.string().min(1).max(500) };
 // Catalog commands carry references and reviewed source mappings; the owner derives and validates every commercial term.
 const catalogEnvelopes = {
   installation: z.object({ ...operationReference, profiles: z.array(object).min(1) }).strict(),
@@ -177,7 +177,7 @@ export async function forwardSubscriptionRequest(request: Request, operation: Op
       const receipt = z.object({ subscriptionId: reference, productId: reference, recipient: z.object({ kind: z.enum(['subscriber', 'organization', 'managed_learner']), id: reference }).strict(), featureKey: z.string().min(1), poolKey: z.string().min(1), allocated: integer, consumed: integer, remaining: integer, asOf: z.string().datetime({ offset: true }) }).strict().parse(result);
       if (!usage || receipt.subscriptionId !== usage.subscriptionId || receipt.recipient.id !== usage.recipientId || receipt.poolKey !== usage.poolKey || receipt.allocated - receipt.consumed !== receipt.remaining) throw new Error('Usage scope differs');
     } else if (operation === 'lifecycle') {
-      const receipt = z.object({ operationId: reference, committedAt: z.string().datetime({ offset: true }), decision: z.object({ expectedVersion: integer.min(1), expectedRevisionId: reference, next: subscriptionStateSchema, access: z.enum(['full', 'restricted', 'read_only', 'suspended']), retryAt: z.array(integer), audit: z.object({ operation: z.enum(operations), actorId: reference, reason: z.string(), at: integer, policyId: reference, policyVersion: integer.min(1) }).strict() }).strict() }).strict().parse(result);
+      const receipt = z.object({ operationId: reference, committedAt: z.string().datetime({ offset: true }), decision: z.object({ expectedVersion: integer.min(1), expectedRevisionId: reference, next: subscriptionStateSchema, access: z.enum(['full', 'restricted', 'read_only', 'suspended']), audit: z.object({ operation: z.enum(operations), actorId: reference, reason: z.string(), at: integer, policyId: reference, policyVersion: integer.min(1) }).strict() }).passthrough() }).strict().parse(result);
       const command = lifecycle?.request, decision = receipt.decision;
       if (!lifecycle || !command || receipt.operationId !== lifecycle.operationId || decision.expectedVersion !== command.expectedVersion || decision.expectedRevisionId !== command.expectedRevisionId || decision.next.id !== command.subscriptionId || decision.next.version !== command.expectedVersion + 1 || decision.next.subject.id !== command.subject.id || decision.next.subject.kind !== command.subject.kind || decision.audit.actorId !== authorization.user.id.toLowerCase() || decision.audit.operation !== command.operation || decision.audit.reason !== command.reason) throw new Error('Lifecycle acknowledgement differs');
     } else if (operation === 'current') {
