@@ -22,6 +22,7 @@ import { BulkResourceUpdateModal } from './course-management/BulkResourceUpdateM
 import { BulkCourseUploadModal } from './course-management/BulkCourseUploadModal'
 import { DeleteConfirmationDialog } from './course-management/DeleteConfirmationDialog'
 import { CourseDetailsDialog } from './course-management/CourseDetailsDialog'
+import { CourseCertificateDialog } from './course-management/CourseCertificateDialog'
 
 import { useDebounce } from '@/hooks/use-debounce'
 
@@ -66,6 +67,7 @@ export default function CourseManagementPage() {
     // Edit/Delete/View state
     const [editingCourse, setEditingCourse] = useState(null)
     const [deletingCourse, setDeletingCourse] = useState(null)
+    const [certificateCourse, setCertificateCourse] = useState(null)
     const [viewingCourse, setViewingCourse] = useState(null)
     const [detailsOpen, setDetailsOpen] = useState(false)
 
@@ -548,6 +550,7 @@ export default function CourseManagementPage() {
                 selectedCourses={selectedCourses}
                 onSelectCourse={handleSelectCourse}
                 onEdit={handleEdit}
+                onCertificate={setCertificateCourse}
                 onDelete={(course) => setDeletingCourse(course)}
                 onViewDetails={handleViewDetails}
                 hasMore={hasMore}
@@ -573,6 +576,12 @@ export default function CourseManagementPage() {
                 open={!!deletingCourse}
                 onOpenChange={() => setDeletingCourse(null)}
                 onConfirm={handleDelete}
+            />
+
+            <CourseCertificateDialog
+                course={certificateCourse}
+                open={!!certificateCourse}
+                onOpenChange={() => setCertificateCourse(null)}
             />
 
             <BulkResourceUpdateModal
