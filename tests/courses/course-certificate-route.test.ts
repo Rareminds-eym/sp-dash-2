@@ -18,17 +18,20 @@ beforeEach(() => {
     vi.clearAllMocks();
     calls = [];
     results = {
-        courses: { data: { course_id: COURSE, course_type: 'webinar' }, error: null },
+        courses: { data: [{ course_id: COURSE, course_type: 'webinar' }], error: null },
         certificate_templates: { data: [{ id: BLUE }], error: null },
         certificate_template_assignments: { data: [], error: null },
     };
     f.auth.mockResolvedValue({ user: { id: ADMIN }, error: null });
-    // Every query method returns the query itself; awaiting it gives that table's result.
+    // Every query method returns the query itself; awaiting it gives that table's result (its first row after maybeSingle).
     f.from.mockImplementation((table: string) => {
+        let single = false;
         const query: any = new Proxy({}, {
             get: (_target, method: string) => method === 'then'
-                ? (resolve: (value: Result) => void) => resolve(results[table])
-                : (...args: any[]) => { calls.push({ table, method, args }); return query; },
+                ? (resolve: (value: Result) => void) => resolve(single
+                    ? { ...results[table], data: (results[table].data as unknown[])[0] ?? null }
+                    : results[table])
+                : (...args: any[]) => { calls.push({ table, method, args }); single ||= method === 'maybeSingle'; return query; },
         });
         return query;
     });
@@ -61,7 +64,7 @@ describe('course certificate API', () => {
             { course_id: COURSE, learner_group: 'teacher', template_id: BLUE, updated_by: ADMIN },
         ], { onConflict: 'course_id,learner_group' }]);
         // The delete must stay limited to this course: without it, the default rules would go too.
-        expect(called('certificate_template_assignments', 'eq').map((call) => call.args)).toEqual([['course_id', COURSE]]);
+        expect(called('certificate_template_assignments', 'in').map((call) => call.args)).toEqual([['course_id', [COURSE]]]);
         expect(called('certificate_template_assignments', 'or')[0].args).toEqual(['learner_group.in.(college_learner)']);
         expect(f.audit).toHaveBeenCalledWith(ADMIN, 'update_course_certificate', COURSE, { rules });
     });
@@ -93,7 +96,7 @@ describe('course certificate API', () => {
 
     it('returns 400 for a bad course id and 404 for a missing course', async () => {
         expect((await get('1,course_id.not.is.null')).status).toBe(400);
-        results.courses.data = null;
+        results.courses.data = [];
         expect((await get()).status).toBe(404);
         expect((await put({ rules: [{ group: 'teacher', templateId: BLUE }] })).status).toBe(404);
     });

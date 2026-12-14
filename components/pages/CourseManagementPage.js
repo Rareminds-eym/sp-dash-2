@@ -23,6 +23,7 @@ import { BulkCourseUploadModal } from './course-management/BulkCourseUploadModal
 import { DeleteConfirmationDialog } from './course-management/DeleteConfirmationDialog'
 import { CourseDetailsDialog } from './course-management/CourseDetailsDialog'
 import { CourseCertificateDialog } from './course-management/CourseCertificateDialog'
+import { BulkCertificateDialog } from './course-management/BulkCertificateDialog'
 
 import { useDebounce } from '@/hooks/use-debounce'
 
@@ -68,6 +69,7 @@ export default function CourseManagementPage() {
     const [editingCourse, setEditingCourse] = useState(null)
     const [deletingCourse, setDeletingCourse] = useState(null)
     const [certificateCourse, setCertificateCourse] = useState(null)
+    const [showBulkCertificate, setShowBulkCertificate] = useState(false)
     const [viewingCourse, setViewingCourse] = useState(null)
     const [detailsOpen, setDetailsOpen] = useState(false)
 
@@ -425,6 +427,7 @@ export default function CourseManagementPage() {
                 isSelecting={selectingAll}
                 totalCourses={totalCourses}
                 onSelectAll={handleSelectAll}
+                onSetCertificate={() => setShowBulkCertificate(true)}
             />
 
             {/* Page Header */}
@@ -582,6 +585,13 @@ export default function CourseManagementPage() {
                 course={certificateCourse}
                 open={!!certificateCourse}
                 onOpenChange={() => setCertificateCourse(null)}
+            />
+
+            <BulkCertificateDialog
+                courseIds={Array.from(selectedCourses)}
+                open={showBulkCertificate}
+                onOpenChange={setShowBulkCertificate}
+                onSaved={() => setSelectedCourses(new Set())}
             />
 
             <BulkResourceUpdateModal

@@ -17,7 +17,7 @@ import { loadCourseCertificate, saveCourseCertificate } from '@/lib/certificates
 const USE_DEFAULT = 'default'
 
 /** The design at its real size, scaled down to the space available. */
-function CertificatePreview({ template, course }) {
+export function CertificatePreview({ template, course }) {
     const boxRef = useRef(null)
     const [scale, setScale] = useState(0)
     const [loaded, setLoaded] = useState(false)
