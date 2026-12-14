@@ -2,7 +2,8 @@
 
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
-import { GraduationCap, Plus, Download, FileUp, ChevronDown, FileSpreadsheet, BookOpen } from 'lucide-react'
+import { GraduationCap, Plus, Download, FileUp, ChevronDown, FileSpreadsheet, BookOpen, Award } from 'lucide-react'
+import Link from 'next/link'
 
 import { useState, useEffect, useRef } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -447,7 +448,13 @@ export default function CourseManagementPage() {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" asChild>
+                        <Link href="/course-management/certificates">
+                            <Award className="h-4 w-4 mr-2" />
+                            Default Certificates
+                        </Link>
+                    </Button>
                     <Button
                         variant="outline"
                         onClick={handleExportCSV}

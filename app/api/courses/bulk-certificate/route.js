@@ -1,6 +1,7 @@
 import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
+import { EVERYONE } from '@/lib/certificates/course-certificate';
 import { CertificateRules, saveCourseCertificates } from '@/lib/certificates/save-course-certificates';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -19,18 +20,30 @@ const serverError = (action, error) => {
     return fail(500, 'Something went wrong. Please try again.');
 };
 
-/** GET /api/courses/bulk-certificate - the designs an admin can give to many courses. */
+/** GET /api/courses/bulk-certificate - the designs an admin can give to many courses, and the default rules. */
 export async function GET(request) {
     try {
         const { error: authError } = await authenticateSSORequest(request, ADMIN_ROLES);
         if (authError) return authError;
 
-        const { data, error } = await supabaseAdmin.from('certificate_templates')
-            .select('id, name, version, status, html_template, labels, width, height')
-            .eq('status', 'published').order('name').order('version', { ascending: false });
+        const [templates, rules] = await Promise.all([
+            // Retired designs are sent too, so a default that still uses one can be previewed. Only published ones can be chosen.
+            supabaseAdmin.from('certificate_templates')
+                .select('id, name, version, status, html_template, labels, width, height')
+                .neq('status', 'draft').order('name').order('version', { ascending: false }),
+            supabaseAdmin.from('certificate_template_assignments')
+                .select('learner_group, template_id').is('course_id', null),
+        ]);
+        const error = templates.error || rules.error;
         if (error) return serverError('Load', error);
 
-        return NextResponse.json({ success: true, data: { templates: data } });
+        return NextResponse.json({
+            success: true,
+            data: {
+                templates: templates.data,
+                defaultRules: Object.fromEntries(rules.data.map((rule) => [rule.learner_group ?? EVERYONE, rule.template_id])),
+            },
+        });
     } catch (error) {
         return serverError('Load', error);
     }

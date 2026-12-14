@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+vi.mock('next/link', () => ({ default: ({ href, children, className }) => <a href={href} className={className}>{children}</a> }));
 // Radix Select needs browser layout, so a native select stands in for it.
 vi.mock('@/components/ui/select', () => ({
     Select: ({ value, onValueChange, children }) => <select value={value} onChange={(e) => onValueChange(e.target.value)}>{children}</select>,
@@ -56,6 +57,16 @@ describe('course certificate window', () => {
         expect(selects()[3].options[0].textContent).toBe('Default: Gold');
         await choose(0, 'blue');
         expect(selects()[3].options[0].textContent).toBe('Same as Everyone: Blue');
+    });
+
+    it('shows Everyone on the default as plain "Default", pointing to the defaults page instead of a preview', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
+        await show();
+        expect(selects()[0].options[0].textContent).toBe('Default');
+        expect(document.querySelector('iframe')).toBeNull();
+        expect(document.querySelector('a').getAttribute('href')).toBe('/course-management/certificates');
+        await choose(0, 'gold'); // a design of its own is previewed as before
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Gold</p>');
     });
 
     it('previews the chosen design inside a frame that cannot run scripts', async () => {

@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { EVERYONE, LEARNER_GROUPS } from '@/lib/certificates/course-certificate'
+import { EVERYONE, LEARNER_GROUPS, fallbackFor } from '@/lib/certificates/course-certificate'
 import { loadCertificateDesigns, saveBulkCertificates } from '@/lib/certificates/course-certificate-api'
 import { CertificatePreview } from './CourseCertificateDialog'
 
@@ -24,7 +24,7 @@ const SAMPLE_COURSE = { name: 'Sample Course', type: 'course' }
 /** Sets the certificate of many courses at once. A row left on "Keep as is" changes nothing for that learner type. */
 export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }) {
     const { toast } = useToast()
-    const [templates, setTemplates] = useState(null)
+    const [data, setData] = useState(null)
     const [loadError, setLoadError] = useState('')
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [choices, setChoices] = useState({})
@@ -34,12 +34,12 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
     useEffect(() => {
         if (!open) return undefined
         const controller = new AbortController()
-        setTemplates(null)
+        setData(null)
         setLoadError('')
         setChoices({})
         setPreviewGroup(EVERYONE)
         loadCertificateDesigns(controller.signal)
-            .then((loaded) => { if (!controller.signal.aborted) setTemplates(loaded.templates) })
+            .then((loaded) => { if (!controller.signal.aborted) setData(loaded) })
             .catch((error) => { if (!controller.signal.aborted) setLoadError(error.message) })
         return () => controller.abort()
     }, [open, loadAttempt])
@@ -47,6 +47,22 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
     const count = courseIds.length
     const changes = GROUPS.filter(({ value }) => choices[value] && choices[value] !== KEEP)
         .map(({ value }) => ({ group: value, templateId: choices[value] === USE_DEFAULT ? null : choices[value] }))
+
+    const templateById = new Map((data?.templates ?? []).map((template) => [template.id, template]))
+    const nameOf = (templateId) => templateById.get(templateId)?.name ?? 'No certificate'
+
+    /**
+     * What "Use default" gives a learner type. If this window also sets Everyone, each course falls back to that design;
+     * otherwise it falls back to the defaults, unless a course keeps an Everyone design of its own (exact is false then).
+     */
+    const defaultChoice = (group) => {
+        const everyone = choices[EVERYONE] ?? KEEP
+        if (group !== EVERYONE && everyone !== KEEP && everyone !== USE_DEFAULT) {
+            return { templateId: everyone, label: `Same as Everyone: ${nameOf(everyone)}`, exact: true }
+        }
+        const { templateId } = fallbackFor(group, {}, data.defaultRules)
+        return { templateId, label: `Use default: ${nameOf(templateId)}`, exact: group === EVERYONE || everyone === USE_DEFAULT }
+    }
 
     const choose = (group, value) => {
         setChoices((current) => ({ ...current, [group]: value }))
@@ -77,8 +93,8 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value={KEEP}>Keep as is</SelectItem>
-                        <SelectItem value={USE_DEFAULT}>Use default</SelectItem>
-                        {templates.map((template) => (
+                        <SelectItem value={USE_DEFAULT}>{defaultChoice(group).label}</SelectItem>
+                        {data.templates.filter((template) => template.status === 'published').map((template) => (
                             <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>
                         ))}
                     </SelectContent>
@@ -98,7 +114,8 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
     )
 
     const previewChoice = choices[previewGroup] ?? KEEP
-    const previewTemplate = templates?.find((template) => template.id === previewChoice)
+    const previewDefault = data && previewChoice === USE_DEFAULT ? defaultChoice(previewGroup) : null
+    const previewTemplate = templateById.get(previewDefault ? previewDefault.templateId : previewChoice)
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
@@ -116,7 +133,7 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
                         <p role="alert" className="text-center text-sm text-red-600">{loadError}</p>
                         <Button variant="outline" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button>
                     </div>
-                ) : !templates ? (
+                ) : !data ? (
                     <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
                         <Loader2 className="h-5 w-5 animate-spin" />
                         Loading certificates...
@@ -138,14 +155,17 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
                                 <>
                                     <CertificatePreview key={previewTemplate.id} template={previewTemplate} course={SAMPLE_COURSE} />
                                     <p className="text-xs text-muted-foreground">{previewTemplate.name}, shown with sample details.</p>
+                                    {previewDefault && !previewDefault.exact && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Courses that have their own Everyone certificate use that one instead.
+                                        </p>
+                                    )}
                                 </>
                             ) : (
                                 <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                                    {previewChoice !== USE_DEFAULT
-                                        ? 'Each course keeps the certificate it has now.'
-                                        : previewGroup === EVERYONE
-                                            ? 'Each course goes back to the default certificate.'
-                                            : "Each course goes back to its Everyone certificate, or the default if it has none."}
+                                    {previewDefault
+                                        ? 'No default certificate is set, so learners will not see a certificate button.'
+                                        : 'Each course keeps the certificate it has now.'}
                                 </p>
                             )}
                         </div>

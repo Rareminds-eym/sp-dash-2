@@ -15,8 +15,11 @@ vi.mock('@/components/ui/select', () => ({
 }));
 import { BulkCertificateDialog } from '@/components/pages/course-management/BulkCertificateDialog';
 
-const design = (id, name) => ({ id, name, status: 'published', width: 100, height: 70, labels: {}, html_template: `<p>${name} {{course_name}}</p>` });
-const data = { templates: [design('blue', 'Blue'), design('gold', 'Gold')] };
+const design = (id, name, status = 'published') => ({ id, name, status, width: 100, height: 70, labels: {}, html_template: `<p>${name} {{course_name}}</p>` });
+const data = {
+    templates: [design('blue', 'Blue'), design('gold', 'Gold'), design('old', 'Old', 'retired')],
+    defaultRules: { everyone: 'blue', teacher: 'gold' },
+};
 const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body });
 
 let root;
@@ -59,6 +62,27 @@ describe('bulk certificate window', () => {
         expect(selects().map((select) => select.value)).toEqual(['keep', 'keep', 'keep', 'keep']);
         expect(button('Save for 2 course(s)').disabled).toBe(true);
         expect(document.body.textContent).toContain('Each course keeps the certificate it has now.');
+    });
+
+    it('names and previews the default, and only offers published designs', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
+        await show();
+        expect([...selects()[3].options].map((option) => option.textContent)).toEqual(['Keep as is', 'Use default: Gold', 'Blue', 'Gold']);
+        expect(selects()[1].options[1].textContent).toBe('Use default: Blue'); // school learner has no default, so Everyone's
+        await choose(3, 'default');
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Gold Sample Course</p>');
+        // Everyone is kept as is, so a course with its own Everyone design would use that instead.
+        expect(document.body.textContent).toContain('Courses that have their own Everyone certificate use that one instead.');
+    });
+
+    it('previews the Everyone choice of this window when a learner type goes back to default', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
+        await show();
+        await choose(0, 'gold');
+        await choose(1, 'default');
+        expect(selects()[1].options[1].textContent).toBe('Same as Everyone: Gold');
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Gold Sample Course</p>');
+        expect(document.body.textContent).not.toContain('use that one instead');
     });
 
     it('previews the chosen design with a sample course, inside a frame that cannot run scripts', async () => {

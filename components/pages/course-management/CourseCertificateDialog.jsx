@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Eye, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -96,6 +97,8 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
 
     const templateFor = (group) => templateById.get(rules[group] ?? fallbackFor(group, rules, data.defaultRules).templateId)
     const defaultLabel = (group) => {
+        // The Everyone default is chosen on the Default Certificates page, so no design name is shown for it here.
+        if (group === EVERYONE) return 'Default'
         const { templateId, source } = fallbackFor(group, rules, data.defaultRules)
         const name = templateById.get(templateId)?.name ?? 'No certificate'
         return source === 'course' ? `Same as Everyone: ${name}` : `Default: ${name}`
@@ -156,7 +159,8 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
         </div>
     )
 
-    const previewTemplate = data && templateFor(previewGroup)
+    const previewsDefault = previewGroup === EVERYONE && !rules[EVERYONE]
+    const previewTemplate = data && !previewsDefault && templateFor(previewGroup)
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
@@ -191,7 +195,15 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
                             <p className="text-sm font-medium">
                                 Preview: {groups.find(({ value }) => value === previewGroup).label}
                             </p>
-                            {previewTemplate ? (
+                            {previewsDefault ? (
+                                <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
+                                    Learners get the default certificate, which is set for all courses on the{' '}
+                                    <Link href="/course-management/certificates" className="font-medium text-primary underline">
+                                        Default Certificates
+                                    </Link>{' '}
+                                    page.
+                                </p>
+                            ) : previewTemplate ? (
                                 <>
                                     <CertificatePreview
                                         key={previewTemplate.id}

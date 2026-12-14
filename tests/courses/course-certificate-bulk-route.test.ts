@@ -45,11 +45,15 @@ beforeEach(() => {
 const put = (body: unknown) => PUT(new Request('http://localhost/api', { method: 'PUT', body: JSON.stringify(body) }));
 
 describe('bulk course certificate API', () => {
-    it('lists only published designs', async () => {
+    it('lists the designs that are not drafts, with the default rules', async () => {
+        results.certificate_template_assignments.data = [
+            { learner_group: null, template_id: BLUE }, { learner_group: 'teacher', template_id: ADMIN },
+        ];
         const response = await GET(new Request('http://localhost/api'));
         expect(response.status).toBe(200);
-        expect((await response.json()).data).toEqual({ templates: [{ id: BLUE }] });
-        expect(called('certificate_templates', 'eq')[0].args).toEqual(['status', 'published']);
+        expect((await response.json()).data).toEqual({ templates: [{ id: BLUE }], defaultRules: { everyone: BLUE, teacher: ADMIN } });
+        expect(called('certificate_templates', 'neq')[0].args).toEqual(['status', 'draft']);
+        expect(called('certificate_template_assignments', 'is')[0].args).toEqual(['course_id', null]);
     });
 
     it('gives every selected course the chosen design and removes rules set back to default', async () => {
