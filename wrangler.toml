@@ -11,6 +11,7 @@ keep_names = false
 
 [vars]
 ENVIRONMENT = "production"
+SKILLPASSPORT_API_URL = "https://skillpassport.rareminds.in"
 LTE_API_BASE_URL = "https://lte.rareminds.in"
 NEXT_PUBLIC_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
 SKILLPASSPORT_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
@@ -97,6 +98,7 @@ preview_urls = true
 
 [env.dev.vars]
 ENVIRONMENT = "development"
+SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
 NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
@@ -158,6 +160,7 @@ bucket_name = "skill-echosystem-dev"
 # Queue consumers stay on the persistent dev Worker.
 [env.dev.previews.vars]
 ENVIRONMENT = "preview"
+SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
 SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
@@ -219,6 +222,7 @@ preview_urls = false
 
 [env.qa.vars]
 ENVIRONMENT = "qa"
+SKILLPASSPORT_API_URL = "https://skillpassport-qa.pages.dev"
 LTE_API_BASE_URL = "https://lte-qa.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
 NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
