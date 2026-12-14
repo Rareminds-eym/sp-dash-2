@@ -2,24 +2,31 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Eye, Loader2, Palette, Upload } from 'lucide-react'
+import { ArrowLeft, Eye, Loader2, Palette, Pencil, Trash2, Upload } from 'lucide-react'
+import {
+    AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { PageLoader } from '@/components/ui/page-loader'
 import { useToast } from '@/hooks/use-toast'
-import { loadCertificateTemplates, setCertificateTemplateStatus } from '@/lib/certificates/course-certificate-api'
+import {
+    deleteCertificateTemplate, loadCertificateTemplates, publishCertificateTemplate, renameCertificateTemplate,
+} from '@/lib/certificates/course-certificate-api'
 import { CertificatePreview } from './course-management/CourseCertificateDialog'
+import { CertificateUsageDialog } from './course-management/CertificateUsageDialog'
 import { UploadCertificateDialog } from './course-management/UploadCertificateDialog'
 
 const SAMPLE_COURSE = { name: 'Sample Course', type: 'course' }
 const STATUS = {
     draft: { label: 'Draft', variant: 'outline' },
     published: { label: 'Published', variant: 'default' },
-    retired: { label: 'Retired', variant: 'secondary' },
 }
 
-/** Every certificate design: upload new ones, preview them, publish them for use, retire unused ones. */
+/** Every certificate design: upload new ones, preview, publish, rename, see where each is used, delete unused ones. */
 export default function CertificateDesignsPage() {
     const { toast } = useToast()
     const [templates, setTemplates] = useState(null)
@@ -27,7 +34,11 @@ export default function CertificateDesignsPage() {
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [uploadOpen, setUploadOpen] = useState(false)
     const [previewing, setPreviewing] = useState(null)
-    const [changingId, setChangingId] = useState(null)
+    const [publishingId, setPublishingId] = useState(null)
+    const [usage, setUsage] = useState(null) // { template, blocked }
+    const [renaming, setRenaming] = useState(null) // { template, name }
+    const [deleting, setDeleting] = useState(null) // the design waiting for confirmation
+    const [busy, setBusy] = useState(false) // renaming or deleting
 
     useEffect(() => {
         const controller = new AbortController()
@@ -40,17 +51,50 @@ export default function CertificateDesignsPage() {
     }, [loadAttempt])
 
     const reload = () => setLoadAttempt((attempt) => attempt + 1)
+    const update = (id, change) => setTemplates((current) => current.map((item) => (item.id === id ? { ...item, ...change } : item)))
+    const failed = (error) => toast({ title: 'Error', description: error.message, variant: 'destructive' })
 
-    const changeStatus = async (template, status) => {
-        setChangingId(template.id)
+    const publish = async (template) => {
+        setPublishingId(template.id)
         try {
-            await setCertificateTemplateStatus(template.id, status)
-            setTemplates((current) => current.map((item) => (item.id === template.id ? { ...item, status } : item)))
-            toast({ title: 'Success!', description: `"${template.name}" is now ${STATUS[status].label.toLowerCase()}.` })
+            await publishCertificateTemplate(template.id)
+            update(template.id, { status: 'published' })
+            toast({ title: 'Success!', description: `"${template.name}" is published and can now be chosen for courses.` })
         } catch (error) {
-            toast({ title: 'Error', description: error.message, variant: 'destructive' })
+            failed(error)
         } finally {
-            setChangingId(null)
+            setPublishingId(null)
+        }
+    }
+
+    const rename = async () => {
+        const name = renaming.name.trim()
+        setBusy(true)
+        try {
+            await renameCertificateTemplate(renaming.template.id, name)
+            update(renaming.template.id, { name })
+            toast({ title: 'Success!', description: `Renamed to "${name}".` })
+            setRenaming(null)
+        } catch (error) {
+            failed(error)
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    const remove = async () => {
+        const template = deleting
+        setBusy(true)
+        try {
+            await deleteCertificateTemplate(template.id)
+            setTemplates((current) => current.filter((item) => item.id !== template.id))
+            toast({ title: 'Success!', description: `"${template.name}" was deleted.` })
+        } catch (error) {
+            if (error.usage) setUsage({ template, blocked: true })
+            else failed(error)
+        } finally {
+            setBusy(false)
+            setDeleting(null)
         }
     }
 
@@ -73,35 +117,45 @@ export default function CertificateDesignsPage() {
     } else {
         content = (
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {templates.map((template) => {
-                    const busy = changingId === template.id
-                    return (
-                        <li key={template.id} className="flex flex-col gap-3 rounded-lg border p-4">
-                            <div className="flex items-start justify-between gap-2">
+                {templates.map((template) => (
+                    <li key={template.id} className="flex flex-col gap-3 rounded-lg border p-4">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-start gap-1">
                                 <h3 className="min-w-0 break-words font-medium">{template.name}</h3>
-                                <Badge variant={STATUS[template.status].variant}>{STATUS[template.status].label}</Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                {template.width} × {template.height} px · Used by {template.usedBy} certificate setting{template.usedBy === 1 ? '' : 's'}
-                            </p>
-                            <div className="mt-auto flex flex-wrap gap-2">
-                                <Button variant="outline" size="sm" onClick={() => setPreviewing(template)} aria-label={`Preview ${template.name}`}>
-                                    <Eye className="h-4 w-4 mr-1" /> Preview
+                                <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0"
+                                    onClick={() => setRenaming({ template, name: template.name })} aria-label={`Rename ${template.name}`}>
+                                    <Pencil className="h-3 w-3" />
                                 </Button>
-                                {template.status !== 'published' && (
-                                    <Button size="sm" onClick={() => changeStatus(template, 'published')} disabled={busy}>
-                                        {busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Publish
-                                    </Button>
-                                )}
-                                {template.status === 'published' && (
-                                    <Button variant="outline" size="sm" onClick={() => changeStatus(template, 'retired')} disabled={busy}>
-                                        {busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Retire
-                                    </Button>
-                                )}
                             </div>
-                        </li>
-                    )
-                })}
+                            <Badge variant={STATUS[template.status].variant}>{STATUS[template.status].label}</Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                            <p>{template.width} × {template.height} px</p>
+                            {template.usedBy ? (
+                                <button type="button" onClick={() => setUsage({ template, blocked: false })}
+                                    className="rounded font-medium text-primary underline focus:outline-none focus-visible:ring-2">
+                                    Used by {template.usedBy} certificate setting{template.usedBy === 1 ? '' : 's'}
+                                </button>
+                            ) : (
+                                <p>Not used by any course or default</p>
+                            )}
+                        </div>
+                        <div className="mt-auto flex flex-wrap gap-2">
+                            <Button variant="outline" size="sm" onClick={() => setPreviewing(template)} aria-label={`Preview ${template.name}`}>
+                                <Eye className="h-4 w-4 mr-1" /> Preview
+                            </Button>
+                            {template.status === 'draft' && (
+                                <Button size="sm" onClick={() => publish(template)} disabled={publishingId === template.id}>
+                                    {publishingId === template.id && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Publish
+                                </Button>
+                            )}
+                            <Button variant="outline" size="sm" onClick={() => setDeleting(template)} aria-label={`Delete ${template.name}`}
+                                className="text-red-600 hover:text-red-700">
+                                <Trash2 className="h-4 w-4 mr-1" /> Delete
+                            </Button>
+                        </div>
+                    </li>
+                ))}
             </ul>
         )
     }
@@ -138,12 +192,10 @@ export default function CertificateDesignsPage() {
 
             {/* Mounted only while open, so every upload starts empty. */}
             {uploadOpen && (
-                <UploadCertificateDialog
-                    open
-                    onOpenChange={setUploadOpen}
-                    onUploaded={() => { setUploadOpen(false); reload() }}
-                />
+                <UploadCertificateDialog open onOpenChange={setUploadOpen} onUploaded={() => { setUploadOpen(false); reload() }} />
             )}
+
+            {usage && <CertificateUsageDialog template={usage.template} blocked={usage.blocked} onClose={() => setUsage(null)} />}
 
             <Dialog open={Boolean(previewing)} onOpenChange={(open) => { if (!open) setPreviewing(null) }}>
                 <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
@@ -154,6 +206,43 @@ export default function CertificateDesignsPage() {
                     {previewing && <CertificatePreview key={previewing.id} template={previewing} course={SAMPLE_COURSE} />}
                 </DialogContent>
             </Dialog>
+
+            <Dialog open={Boolean(renaming)} onOpenChange={(open) => { if (!open && !busy) setRenaming(null) }}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Rename design</DialogTitle>
+                        <DialogDescription>Only the name changes. The design stays the same.</DialogDescription>
+                    </DialogHeader>
+                    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); rename() }}>
+                        <div className="space-y-1">
+                            <Label htmlFor="rename-design">Name</Label>
+                            <Input id="rename-design" value={renaming?.name ?? ''} maxLength={120} disabled={busy}
+                                onChange={(event) => setRenaming((current) => ({ ...current, name: event.target.value }))} />
+                        </div>
+                        <DialogFooter className="flex-col gap-2 sm:flex-row">
+                            <Button type="button" variant="outline" onClick={() => setRenaming(null)} disabled={busy}>Cancel</Button>
+                            <Button type="submit" disabled={busy || !renaming?.name.trim() || renaming?.name.trim() === renaming?.template.name}>
+                                {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Save
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open && !busy) setDeleting(null) }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete &quot;{deleting?.name}&quot;?</AlertDialogTitle>
+                        <AlertDialogDescription>This design will be removed. This cannot be undone.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+                        <Button variant="destructive" onClick={remove} disabled={busy}>
+                            {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Delete
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     )
 }

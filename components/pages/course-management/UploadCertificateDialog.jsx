@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { uploadCertificateTemplate } from '@/lib/certificates/course-certificate-api'
-import { designImageUrl, imageFiles, linkImages, PLACEHOLDERS, templateProblems } from '@/lib/certificates/template-safety'
+import { designImageUrl, imageFiles, linkedImageProblem, linkImages, PLACEHOLDERS, templateProblems } from '@/lib/certificates/template-safety'
 import { toDataUrl, toWebp } from '@/lib/certificates/webp'
 import { CertificatePreview } from './CourseCertificateDialog'
 
@@ -37,7 +37,8 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded }) {
         const used = imageFiles(html.text)
         let preview = linked
         for (const image of images.values()) preview = preview.replaceAll(designImageUrl(image.previewId), image.dataUrl)
-        return { problems: templateProblems(linked), unused: [...images.keys()].filter((fileName) => !used.includes(fileName)), preview }
+        const problems = [linkedImageProblem(html.text), ...templateProblems(linked)].filter(Boolean)
+        return { problems, unused: [...images.keys()].filter((fileName) => !used.includes(fileName)), preview }
     }, [html, images])
 
     const sizeValid = validSize(width) && validSize(height)

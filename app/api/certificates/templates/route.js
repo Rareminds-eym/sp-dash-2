@@ -2,7 +2,8 @@ import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
 import { getSharedAssetsBucket } from '@/lib/services/course-assets-r2';
-import { imageFiles, linkImages, MAX_TEMPLATE_LENGTH, templateProblems } from '@/lib/certificates/template-safety';
+import { imageFiles, linkedImageProblem, linkImages, MAX_TEMPLATE_LENGTH, templateProblems } from '@/lib/certificates/template-safety';
+import { countUsage } from '@/lib/certificates/template-usage';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -32,7 +33,7 @@ const isWebp = (bytes) => bytes.length > 12
 // Unique and only [a-z0-9_], as the code CHECK on certificate_templates requires.
 const codeFor = (name) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'design'}_${crypto.randomUUID().slice(0, 8)}`;
 
-/** GET /api/certificates/templates - every design, with how many certificate rules use it. */
+/** GET /api/certificates/templates - every design that is not deleted, with how many certificate settings use it. */
 export async function GET(request) {
     try {
         const { error: authError } = await authenticateSSORequest(request, ADMIN_ROLES);
@@ -40,18 +41,16 @@ export async function GET(request) {
 
         const templates = await supabaseAdmin.from('certificate_templates')
             .select('id, code, version, name, status, html_template, labels, width, height, created_at')
+            // Retired = deleted here, but kept because issued certificates point to it.
+            .neq('status', 'retired')
             .order('created_at', { ascending: false });
         if (templates.error) return serverError('Load', templates.error);
 
-        // ponytail: one count per design. Fine for tens of designs; use a grouped view if there are ever hundreds.
-        const usage = await Promise.all(templates.data.map((template) => supabaseAdmin.from('certificate_template_assignments')
-            .select('id', { count: 'exact', head: true }).eq('template_id', template.id)));
-        const usageError = usage.find((result) => result.error)?.error;
-        if (usageError) return serverError('Load', usageError);
-
+        // ponytail: two counts per design. Fine for tens of designs; use a grouped view if there are ever hundreds.
+        const usedBy = await Promise.all(templates.data.map((template) => countUsage(template.id)));
         return NextResponse.json({
             success: true,
-            data: { templates: templates.data.map((template, index) => ({ ...template, usedBy: usage[index].count ?? 0 })) },
+            data: { templates: templates.data.map((template, index) => ({ ...template, usedBy: usedBy[index] })) },
         });
     } catch (error) {
         return serverError('Load', error);
@@ -75,6 +74,8 @@ export async function POST(request) {
         const design = Design.safeParse(Object.fromEntries([...form.entries()].filter(([key]) => key !== 'images')));
         if (!design.success) return fail(400, 'Please give the design a name, a size between 100 and 8000 pixels, and an HTML file.');
         if (files.length > MAX_IMAGES) return fail(400, `A design can have at most ${MAX_IMAGES} images.`);
+        const linked = linkedImageProblem(design.data.html);
+        if (linked) return fail(400, 'This design cannot be used yet.', [linked]);
 
         const images = new Map();
         for (const file of files) {

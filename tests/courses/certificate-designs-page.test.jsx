@@ -48,32 +48,78 @@ afterEach(async () => {
 });
 
 describe('certificate designs page', () => {
-    it('lists the designs with their status and how many settings use them', async () => {
+    const actions = (name) => [...card(name).querySelectorAll('button')].map((item) => item.textContent.trim()).filter(Boolean);
+
+    it('lists the designs with their status and where they are used, with no Retire button', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data: { templates } })));
         await render(<CertificateDesignsPage />);
         expect(card('Gold Seal').textContent).toContain('Draft');
+        expect(card('Gold Seal').textContent).toContain('Not used by any course or default');
         expect(card('Blue').textContent).toContain('Published');
-        expect(card('Blue').textContent).toContain('Used by 3 certificate settings');
-        expect(card('Gold Seal').querySelector('button:nth-of-type(2)').textContent.trim()).toBe('Publish');
-        expect(card('Blue').querySelector('button:nth-of-type(2)').textContent.trim()).toBe('Retire');
+        expect(actions('Gold Seal')).toEqual(['Preview', 'Publish', 'Delete']);
+        expect(actions('Blue')).toEqual(['Used by 3 certificate settings', 'Preview', 'Delete']);
     });
 
     it('publishes a draft', async () => {
         vi.stubGlobal('fetch', vi.fn((_url, options) => reply(options?.method ? { success: true } : { data: { templates } })));
         await render(<CertificateDesignsPage />);
-        await click(card('Gold Seal').querySelector('button:nth-of-type(2)'));
+        await click(button('Publish'));
         const [url, options] = fetch.mock.calls[1];
         expect(url).toBe('/api/certificates/templates/d1');
         expect(JSON.parse(options.body)).toEqual({ status: 'published' });
         expect(card('Gold Seal').textContent).toContain('Published');
     });
 
-    it('keeps a design published when retiring it is refused', async () => {
-        vi.stubGlobal('fetch', vi.fn((_url, options) => (options?.method ? reply({ error: 'This design is used by 3 certificate setting(s).' }, false) : reply({ data: { templates } }))));
+    it('shows which courses and defaults use a design', async () => {
+        const usage = [{ courseId: null, courseName: null, group: 'teacher' }, { courseId: 'c1', courseName: 'Python', group: 'everyone' }];
+        vi.stubGlobal('fetch', vi.fn((url) => reply({ data: url.endsWith('/d2') ? { usage } : { templates } })));
         await render(<CertificateDesignsPage />);
-        await click(card('Blue').querySelector('button:nth-of-type(2)'));
-        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'This design is used by 3 certificate setting(s).', variant: 'destructive' }));
-        expect(card('Blue').textContent).toContain('Published');
+        await click(button('Used by 3 certificate settings'));
+        const rows = [...document.querySelectorAll('[role="dialog"] li')].map((row) => row.textContent);
+        expect(rows).toEqual(['Default certificateTeacher', 'PythonEveryone']);
+    });
+
+    it('deletes an unused design after confirming', async () => {
+        vi.stubGlobal('fetch', vi.fn((_url, options) => reply(options?.method ? { success: true } : { data: { templates } })));
+        await render(<CertificateDesignsPage />);
+        await click(document.querySelector('[aria-label="Delete Gold Seal"]'));
+        expect(fetch).toHaveBeenCalledTimes(1); // nothing happens before confirming
+        expect(document.querySelector('[role="alertdialog"]').textContent).toContain('Delete "Gold Seal"?');
+        await click([...document.querySelectorAll('[role="alertdialog"] button')].find((item) => item.textContent.trim() === 'Delete'));
+        expect(fetch.mock.calls[1]).toEqual(['/api/certificates/templates/d1', { method: 'DELETE' }]);
+        expect(card('Gold Seal')).toBeUndefined();
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: '"Gold Seal" was deleted.' }));
+    });
+
+    it('lists the courses that still use a design when deleting it is refused', async () => {
+        const usage = [{ courseId: 'c1', courseName: 'Python', group: 'teacher' }];
+        vi.stubGlobal('fetch', vi.fn((_url, options) => (options?.method === 'DELETE'
+            ? reply({ error: 'This design is still used.', usage }, false)
+            : reply({ data: _url.endsWith('/d2') ? { usage } : { templates } }))));
+        await render(<CertificateDesignsPage />);
+        await click(document.querySelector('[aria-label="Delete Blue"]'));
+        await click([...document.querySelectorAll('[role="alertdialog"] button')].find((item) => item.textContent.trim() === 'Delete'));
+        const dialog = document.querySelector('[role="dialog"]');
+        expect(dialog.textContent).toContain('"Blue" is still used');
+        expect([...dialog.querySelectorAll('li')].map((row) => row.textContent)).toEqual(['PythonTeacher']);
+        expect(card('Blue')).toBeDefined();
+    });
+
+    it('renames a design', async () => {
+        vi.stubGlobal('fetch', vi.fn((_url, options) => reply(options?.method ? { success: true } : { data: { templates } })));
+        await render(<CertificateDesignsPage />);
+        await click(document.querySelector('[aria-label="Rename Blue"]'));
+        await act(async () => {
+            const input = document.getElementById('rename-design');
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Blue 2027');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await click(button('Save'));
+        const [url, options] = fetch.mock.calls[1];
+        expect(url).toBe('/api/certificates/templates/d2');
+        expect(options.method).toBe('PATCH');
+        expect(JSON.parse(options.body)).toEqual({ name: 'Blue 2027' });
+        expect(card('Blue 2027')).toBeDefined();
     });
 
     it('previews a design in a frame that cannot run scripts', async () => {

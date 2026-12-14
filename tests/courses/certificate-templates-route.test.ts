@@ -5,7 +5,7 @@ vi.mock('@/lib/middleware/sso-auth', () => ({ authenticateSSORequest: f.auth }))
 vi.mock('@/lib/services/auditService', () => ({ logAudit: f.audit }));
 vi.mock('@/lib/services/course-assets-r2', () => ({ getSharedAssetsBucket: async () => ({ put: f.put, delete: f.remove }) }));
 import { GET, POST } from '@/app/api/certificates/templates/route';
-import { PATCH } from '@/app/api/certificates/templates/[id]/route';
+import { DELETE, GET as GET_ONE, PATCH } from '@/app/api/certificates/templates/[id]/route';
 
 const DESIGN = 'b0000000-0000-4000-8000-000000000001';
 const ADMIN = 'c0000000-0000-4000-8000-000000000001';
@@ -48,20 +48,18 @@ const upload = (fields: Record<string, string>, images: File[] = []) => {
     for (const image of images) form.append('images', image);
     return POST(new Request('http://localhost/api', { method: 'POST', body: form }));
 };
-const patch = (body: unknown, id = DESIGN) => PATCH(
-    new Request('http://localhost/api', { method: 'PATCH', body: JSON.stringify(body) }),
-    { params: Promise.resolve({ id }) },
-);
 
 describe('certificate designs list', () => {
-    it('returns every design with how many settings use it', async () => {
+    it('returns every design that is not deleted, with how many settings of existing courses and defaults use it', async () => {
         results.certificate_templates = { data: [{ id: DESIGN, name: 'Gold' }, { id: 'other', name: 'Blue' }], error: null };
-        results.certificate_template_assignments = [{ count: 3, error: null }, { count: 0, error: null }];
+        // Per design: the defaults count, then the count of rules whose course is not deleted.
+        results.certificate_template_assignments = [{ count: 1, error: null }, { count: 2, error: null }, { count: 0, error: null }, { count: 0, error: null }];
         const response = await GET(new Request('http://localhost/api'));
         expect((await response.json()).data.templates).toEqual([
             { id: DESIGN, name: 'Gold', usedBy: 3 }, { id: 'other', name: 'Blue', usedBy: 0 },
         ]);
-        expect(called('certificate_template_assignments', 'eq')[0].args).toEqual(['template_id', DESIGN]);
+        expect(called('certificate_templates', 'neq')[0].args).toEqual(['status', 'retired']);
+        expect(called('certificate_template_assignments', 'is')).toContainEqual(expect.objectContaining({ args: ['courses.deleted_at', null] }));
     });
 });
 
@@ -108,6 +106,14 @@ describe('certificate design upload', () => {
         expect(f.put).not.toHaveBeenCalled();
     });
 
+    it('refuses HTML that points at images saved for another design', async () => {
+        const html = '<div class="background"><img src="{{base_url}}/api/storage/certificate-design-image?id=7f3a9c1e-2b4d-4c6e-8f00-123456789abc"></div>';
+        const response = await upload({ html });
+        expect(response.status).toBe(400);
+        expect((await response.json()).problems).toEqual([expect.stringContaining('Use the image file names')]);
+        expect(f.from).not.toHaveBeenCalled();
+    });
+
     it('removes the stored images when the design cannot be saved', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         results.certificate_templates = { data: null, error: { message: 'secret detail' } };
@@ -118,64 +124,120 @@ describe('certificate design upload', () => {
     });
 });
 
-describe('certificate design status', () => {
-    const found = (status: string, html = GOOD_HTML.replace('logo.png', 'data:image/png;base64,A')) => ({
-        data: { id: DESIGN, name: 'Gold', status, html_template: html, labels: {} }, error: null,
+const one = (method: (request: Request, context: any) => Promise<Response>, body?: unknown, id = DESIGN) => method(
+    new Request('http://localhost/api', body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+    { params: Promise.resolve({ id }) },
+);
+const found = (status = 'published', html = GOOD_HTML.replace('logo.png', 'data:image/png;base64,A')) => ({
+    data: { id: DESIGN, name: 'Gold', status, html_template: html, labels: {} }, error: null,
+});
+const rule = (course: { title: string; deleted_at: string | null } | null, group: string | null) => ({
+    course_id: course ? 'c-' + course.title : null, learner_group: group, courses: course,
+});
+
+describe('where a design is used', () => {
+    it('lists defaults first, then courses by name, leaving out deleted courses', async () => {
+        results.certificate_templates = found();
+        results.certificate_template_assignments = { data: [
+            rule({ title: 'Python', deleted_at: null }, 'teacher'),
+            rule({ title: 'Gone', deleted_at: '2026-12-01' }, null),
+            rule(null, 'school_learner'),
+            rule({ title: 'AI Basics', deleted_at: null }, null),
+        ], error: null };
+        const response = await one(GET_ONE);
+        expect((await response.json()).data.usage).toEqual([
+            { courseId: null, courseName: null, group: 'school_learner' },
+            { courseId: 'c-AI Basics', courseName: 'AI Basics', group: 'everyone' },
+            { courseId: 'c-Python', courseName: 'Python', group: 'teacher' },
+        ]);
     });
 
+    it('answers 404 for a deleted design', async () => {
+        results.certificate_templates = { data: null, error: null };
+        expect((await one(GET_ONE)).status).toBe(404);
+        expect(called('certificate_templates', 'neq')[0].args).toEqual(['status', 'retired']);
+    });
+});
+
+describe('publish and rename', () => {
     it('publishes a draft, only if nobody changed it first, and records who did it', async () => {
         results.certificate_templates = [found('draft'), { data: [{ id: DESIGN }], error: null }];
-        expect((await patch({ status: 'published' })).status).toBe(200);
+        expect((await one(PATCH, { status: 'published' })).status).toBe(200);
         expect(called('certificate_templates', 'update')[0].args).toEqual([{ status: 'published' }]);
         expect(called('certificate_templates', 'eq').slice(-1)[0].args).toEqual(['status', 'draft']);
-        expect(f.audit).toHaveBeenCalledWith(ADMIN, 'update_certificate_template_status', 'Gold', { templateId: DESIGN, status: 'published' });
+        expect(f.audit).toHaveBeenCalledWith(ADMIN, 'publish_certificate_template', 'Gold', { templateId: DESIGN });
     });
 
-    it('never publishes a design that breaks the rules', async () => {
+    it('never publishes a design that breaks the rules, or one already published', async () => {
         results.certificate_templates = found('draft', '<div class="background"><script>x</script></div>');
-        expect((await patch({ status: 'published' })).status).toBe(409);
-        expect(called('certificate_templates', 'update')).toHaveLength(0);
-    });
-
-    it('refuses to retire a design that certificate settings still use', async () => {
+        expect((await one(PATCH, { status: 'published' })).status).toBe(409);
         results.certificate_templates = found('published');
-        results.certificate_template_assignments = { count: 2, error: null };
-        const response = await patch({ status: 'retired' });
-        expect(response.status).toBe(409);
-        expect((await response.json()).error).toContain('used by 2 certificate setting(s)');
+        expect((await one(PATCH, { status: 'published' })).status).toBe(409);
         expect(called('certificate_templates', 'update')).toHaveLength(0);
     });
 
-    it('retires an unused design', async () => {
+    it('renames a design, changing only its name', async () => {
         results.certificate_templates = [found('published'), { data: [{ id: DESIGN }], error: null }];
-        expect((await patch({ status: 'retired' })).status).toBe(200);
+        expect((await one(PATCH, { name: '  Gold 2027 ' })).status).toBe(200);
+        expect(called('certificate_templates', 'update')[0].args).toEqual([{ name: 'Gold 2027' }]);
+        expect(f.audit).toHaveBeenCalledWith(ADMIN, 'rename_certificate_template', 'Gold 2027', { templateId: DESIGN, from: 'Gold' });
     });
 
     it.each([
-        ['retire a draft', 'draft', 'retired', 409],
-        ['publish a published design', 'published', 'published', 409],
-    ])('cannot %s', async (_name, current, status, code) => {
-        results.certificate_templates = found(current);
-        expect((await patch({ status })).status).toBe(code);
-    });
-
-    it('explains when another version of the design is already published', async () => {
-        results.certificate_templates = [found('retired'), { data: null, error: { code: '23505' } }];
-        expect((await patch({ status: 'published' })).status).toBe(409);
-    });
-
-    it.each([
-        ['an unknown status', { status: 'draft' }, DESIGN],
-        ['an extra field', { status: 'published', html_template: 'x' }, DESIGN],
+        ['retiring (replaced by delete)', { status: 'retired' }, DESIGN],
+        ['an empty name', { name: '  ' }, DESIGN],
+        ['a name and a status together', { name: 'X', status: 'published' }, DESIGN],
+        ['changing the HTML', { html_template: 'x' }, DESIGN],
         ['a bad id', { status: 'published' }, 'gold'],
     ])('rejects %s', async (_name, body, id) => {
-        expect((await patch(body, id)).status).toBe(400);
+        expect((await one(PATCH, body, id)).status).toBe(400);
         expect(f.from).not.toHaveBeenCalled();
     });
+});
 
-    it('answers 404 for a missing design', async () => {
+describe('delete', () => {
+    const IMAGE = '7f3a9c1e-2b4d-4c6e-8f00-123456789abc';
+    const uploaded = GOOD_HTML.replace('logo.png', `{{base_url}}/api/storage/certificate-design-image?id=${IMAGE}`);
+
+    it('refuses while courses or defaults use the design, and says which', async () => {
+        results.certificate_templates = found();
+        results.certificate_template_assignments = { data: [rule({ title: 'Python', deleted_at: null }, 'teacher')], error: null };
+        const response = await one(DELETE);
+        expect(response.status).toBe(409);
+        expect((await response.json()).usage).toEqual([{ courseId: 'c-Python', courseName: 'Python', group: 'teacher' }]);
+        expect(called('certificate_templates', 'delete')).toHaveLength(0);
+    });
+
+    it('deletes an unused design and its images, and records who did it', async () => {
+        results.certificate_templates = [found('published', uploaded), { error: null }];
+        results.certificate_template_assignments = { data: [], error: null };
+        expect((await one(DELETE)).status).toBe(200);
+        expect(called('certificate_templates', 'delete')).toHaveLength(1);
+        expect(f.remove).toHaveBeenCalledWith(`certificate-designs/${IMAGE}.webp`);
+        expect(f.audit).toHaveBeenCalledWith(ADMIN, 'delete_certificate_template', 'Gold', { templateId: DESIGN, hidden: false });
+    });
+
+    it('hides the design instead when issued certificates still point to it, keeping its images', async () => {
+        results.certificate_templates = [found('published', uploaded), { error: { code: '23503' } }, { error: null }];
+        results.certificate_template_assignments = { data: [], error: null };
+        expect((await one(DELETE)).status).toBe(200);
+        expect(called('certificate_templates', 'update')[0].args).toEqual([{ status: 'retired' }]);
+        expect(f.remove).not.toHaveBeenCalled();
+        expect(f.audit).toHaveBeenCalledWith(ADMIN, 'delete_certificate_template', 'Gold', { templateId: DESIGN, hidden: true });
+    });
+
+    it('answers 404 for a design that is already deleted', async () => {
         results.certificate_templates = { data: null, error: null };
-        expect((await patch({ status: 'published' })).status).toBe(404);
+        expect((await one(DELETE)).status).toBe(404);
+    });
+
+    it('hides database details when deleting fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        results.certificate_templates = [found(), { error: { code: 'XX000', message: 'secret detail' } }];
+        results.certificate_template_assignments = { data: [], error: null };
+        const response = await one(DELETE);
+        expect(response.status).toBe(500);
+        expect(await response.text()).not.toContain('secret');
     });
 });
 
@@ -183,7 +245,9 @@ it('lets only admins in', async () => {
     f.auth.mockResolvedValue({ user: null, error: new Response(null, { status: 403 }) });
     expect((await GET(new Request('http://localhost/api'))).status).toBe(403);
     expect((await upload({}, [webp('logo.png')])).status).toBe(403);
-    expect((await patch({ status: 'published' })).status).toBe(403);
+    expect((await one(GET_ONE)).status).toBe(403);
+    expect((await one(PATCH, { status: 'published' })).status).toBe(403);
+    expect((await one(DELETE)).status).toBe(403);
     expect(f.auth).toHaveBeenCalledWith(expect.anything(), ['super_admin', 'admin', 'rm_admin']);
     expect(f.from).not.toHaveBeenCalled();
     expect(f.put).not.toHaveBeenCalled();
