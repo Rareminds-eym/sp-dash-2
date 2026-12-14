@@ -109,11 +109,19 @@ async function readOwnerResponse(response: Response): Promise<Record<string, unk
 }
 
 export async function forwardSubscriptionRequest(request: Request, operation: Operation): Promise<Response> {
+  let stage = 'authorization';
+  let owner: string | undefined;
   try {
     const authorization = await requirePlatformAdmin(request);
-    if (authorization.error) return authorization.error;
+    if (authorization.error) {
+      console.error('subscription_owner_failure', { operation, stage, status: authorization.error.status });
+      return authorization.error;
+    }
     const parameters = [...new URL(request.url).searchParams];
+    stage = 'owner_configuration';
     const target = new URL(paths[operation], ownerOrigin(authorization.env));
+    owner = target.origin;
+    stage = 'request_validation';
     if (operation === 'current' || operation === 'context' || operation === 'creditContext') {
       const parameter = operation === 'current' ? 'subscriptionId' : 'planId';
       if (parameters.length !== 1 || parameters[0][0] !== parameter || !reference.safeParse(parameters[0][1]).success) {
@@ -151,6 +159,7 @@ export async function forwardSubscriptionRequest(request: Request, operation: Op
     }
     const payload = draft ?? publication ?? catalogCommand ?? usage ?? lifecycle;
     const body = payload === undefined ? undefined : JSON.stringify(payload);
+    stage = 'owner_fetch';
     const response = await fetch(target, {
       // Workers reject redirect 'error'; with 'manual' any 3xx is not ok and is refused below, never followed.
       method: payload === undefined ? 'GET' : 'POST', redirect: 'manual', cache: 'no-store',
@@ -158,13 +167,16 @@ export async function forwardSubscriptionRequest(request: Request, operation: Op
       body, signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) {
+      console.error('subscription_owner_failure', { operation, stage, owner, upstreamStatus: response.status });
       // Never relay upstream internals, redirects or cookies. An uncertain write is never retried.
       await response.body?.cancel();
       const status = [400, 401, 403, 413].includes(response.status) ? response.status : 503;
       return Response.json({ error: status === 503 ? messages[operation] : 'Subscription request denied' }, { status, headers });
     }
+    stage = 'owner_response';
     if (response.status !== 200) throw new Error('Unexpected owner acknowledgement');
     const result = await readOwnerResponse(response);
+    stage = 'owner_validation';
     if (operation === 'discovery') {
       const page = discoverySchema.parse(result);
       const after = parameters.length ? parameters[0][1].toLowerCase() : null;
@@ -228,6 +240,11 @@ export async function forwardSubscriptionRequest(request: Request, operation: Op
     return Response.json(result, { headers });
   } catch (error) {
     if (error instanceof DraftRequestError) return Response.json({ error: 'Invalid draft request' }, { status: error.status, headers });
+    // Keep credentials, upstream bodies and arbitrary exception messages out of logs.
+    console.error('subscription_owner_failure', { operation, stage, owner,
+      errorType: error instanceof z.ZodError ? 'schema_validation' : 'request_failure',
+      ...(error instanceof z.ZodError ? { issues: error.issues.slice(0, 10).map(issue => ({ code: issue.code, path: issue.path })) } : {}),
+    });
     return Response.json({ error: messages[operation] }, { status: 503, headers });
   }
 }
