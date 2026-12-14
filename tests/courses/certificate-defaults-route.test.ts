@@ -50,10 +50,10 @@ describe('default certificates API', () => {
 
     it('saves defaults with no course, removes a learner type default, and records who did it', async () => {
         results.certificate_templates.data = [{ id: GOLD }]; // GOLD is published
-        const rules = [{ group: 'everyone', templateId: GOLD }, { group: 'teacher', templateId: null }];
+        const rules = [{ group: 'school_learner', templateId: GOLD }, { group: 'teacher', templateId: null }];
         expect((await put({ rules })).status).toBe(200);
         expect(called('certificate_template_assignments', 'upsert')[0].args).toEqual([[
-            { course_id: null, learner_group: null, template_id: GOLD, updated_by: ADMIN },
+            { course_id: null, learner_group: 'school_learner', template_id: GOLD, updated_by: ADMIN },
         ], { onConflict: 'course_id,learner_group' }]);
         // The delete must stay limited to the defaults: without it, every course's own rules would go too.
         expect(called('certificate_template_assignments', 'is')[0].args).toEqual(['course_id', null]);
@@ -61,11 +61,11 @@ describe('default certificates API', () => {
         expect(f.audit).toHaveBeenCalledWith(ADMIN, 'update_default_certificates', 'all courses', { rules });
     });
 
-    it('never removes the default for Everyone', async () => {
-        const response = await put({ rules: [{ group: 'everyone', templateId: null }] });
+    it.each([GOLD, null])('refuses an Everyone default (%s): defaults are set per learner type', async (templateId) => {
+        const response = await put({ rules: [{ group: 'everyone', templateId }] });
         expect(response.status).toBe(400);
-        expect((await response.json()).error).toBe('The certificate for Everyone cannot be removed.');
-        expect(called('certificate_template_assignments', 'delete')).toHaveLength(0);
+        expect((await response.json()).error).toBe('Default certificates are set for each learner type.');
+        expect(f.from).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Award, Eye, Loader2 } from 'lucide-react'
+import { ArrowLeft, Award, Eye, Loader2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PageLoader } from '@/components/ui/page-loader'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -11,8 +11,7 @@ import { EVERYONE, LEARNER_GROUPS } from '@/lib/certificates/course-certificate'
 import { loadDefaultCertificates, saveDefaultCertificates } from '@/lib/certificates/course-certificate-api'
 import { CertificatePreview } from './course-management/CourseCertificateDialog'
 
-const SAME_AS_EVERYONE = 'same'
-const GROUPS = [{ value: EVERYONE, label: 'Everyone' }, ...LEARNER_GROUPS]
+const NO_DEFAULT = 'none'
 const SAMPLE_COURSE = { name: 'Sample Course', type: 'course' }
 
 /** The certificate each learner type gets from every course that has no certificate of its own. */
@@ -22,7 +21,7 @@ export default function CertificateDefaultsPage() {
     const [loadError, setLoadError] = useState('')
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [rules, setRules] = useState({})
-    const [previewGroup, setPreviewGroup] = useState(EVERYONE)
+    const [previewGroup, setPreviewGroup] = useState(LEARNER_GROUPS[0].value)
     const [saving, setSaving] = useState(false)
 
     useEffect(() => {
@@ -50,12 +49,13 @@ export default function CertificateDefaultsPage() {
     if (!data) return <PageLoader message="Loading default certificates..." />
 
     const templateById = new Map(data.templates.map((template) => [template.id, template]))
-    const changes = GROUPS.filter(({ value }) => (rules[value] ?? null) !== (data.defaultRules[value] ?? null))
+    const changes = LEARNER_GROUPS.filter(({ value }) => (rules[value] ?? null) !== (data.defaultRules[value] ?? null))
         .map(({ value }) => ({ group: value, templateId: rules[value] ?? null }))
-    const everyoneName = templateById.get(rules[EVERYONE])?.name ?? 'No certificate'
+    // Older setups (seed files) have a default for every learner. It is no longer chosen here, but it still applies.
+    const olderDefault = templateById.get(data.defaultRules[EVERYONE])
 
     const choose = (group, value) => {
-        setRules((current) => ({ ...current, [group]: value === SAME_AS_EVERYONE ? null : value }))
+        setRules((current) => ({ ...current, [group]: value === NO_DEFAULT ? null : value }))
         setPreviewGroup(group)
     }
 
@@ -77,7 +77,7 @@ export default function CertificateDefaultsPage() {
             <span className="text-sm font-medium sm:w-32 sm:shrink-0">{label}</span>
             <div className="flex min-w-0 flex-1 items-center gap-2">
                 <Select
-                    value={rules[group] ?? (group === EVERYONE ? '' : SAME_AS_EVERYONE)}
+                    value={rules[group] ?? NO_DEFAULT}
                     onValueChange={(value) => choose(group, value)}
                     disabled={saving}
                 >
@@ -85,9 +85,7 @@ export default function CertificateDefaultsPage() {
                         <SelectValue placeholder="Choose a certificate" />
                     </SelectTrigger>
                     <SelectContent>
-                        {group !== EVERYONE && (
-                            <SelectItem value={SAME_AS_EVERYONE}>Same as Everyone: {everyoneName}</SelectItem>
-                        )}
+                        <SelectItem value={NO_DEFAULT}>No default certificate</SelectItem>
                         {data.templates
                             .filter((template) => template.status === 'published' || template.id === rules[group])
                             .map((template) => (
@@ -111,7 +109,7 @@ export default function CertificateDefaultsPage() {
         </div>
     )
 
-    const previewTemplate = templateById.get(rules[previewGroup] ?? rules[EVERYONE])
+    const previewTemplate = templateById.get(rules[previewGroup])
 
     return (
         <div className="space-y-6">
@@ -127,21 +125,30 @@ export default function CertificateDefaultsPage() {
                         </p>
                     </div>
                 </div>
-                <Button variant="outline" asChild>
-                    <Link href="/course-management">
-                        <ArrowLeft className="h-4 w-4 mr-2" />
-                        Course Management
-                    </Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" asChild>
+                        <Link href="/course-management">
+                            <ArrowLeft className="h-4 w-4 mr-2" />
+                            Course Management
+                        </Link>
+                    </Button>
+                    <Button asChild>
+                        <Link href="/course-management/certificates/designs">
+                            <Upload className="h-4 w-4 mr-2" />
+                            Certificate Designs
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
-                    {renderRow(GROUPS[0])}
-                    <p className="border-t pt-4 text-sm text-muted-foreground">
-                        Different default for a learner type (optional)
-                    </p>
-                    {GROUPS.slice(1).map(renderRow)}
+                    {LEARNER_GROUPS.map(renderRow)}
+                    {olderDefault && (
+                        <p className="text-xs text-muted-foreground">
+                            Learner types without a default still get the older default for all learners: {olderDefault.name}.
+                        </p>
+                    )}
                     <div className="flex justify-end border-t pt-4">
                         <Button onClick={save} disabled={saving || changes.length === 0}>
                             {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -151,7 +158,7 @@ export default function CertificateDefaultsPage() {
                 </div>
                 <div className="min-w-0 space-y-2">
                     <p className="text-sm font-medium">
-                        Preview: {GROUPS.find(({ value }) => value === previewGroup).label}
+                        Preview: {LEARNER_GROUPS.find(({ value }) => value === previewGroup).label}
                     </p>
                     {previewTemplate ? (
                         <>
@@ -160,7 +167,7 @@ export default function CertificateDefaultsPage() {
                         </>
                     ) : (
                         <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                            No default certificate is set, so courses without their own certificate give no certificate.
+                            No default certificate is set for this learner type, so courses without their own certificate give them no certificate.
                         </p>
                     )}
                 </div>

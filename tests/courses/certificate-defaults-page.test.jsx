@@ -21,13 +21,13 @@ import CertificateDefaultsPage from '@/components/pages/CertificateDefaultsPage'
 const design = (id, name, status = 'published') => ({ id, name, status, width: 100, height: 70, labels: {}, html_template: `<p>${name} {{course_name}}</p>` });
 const data = {
     templates: [design('blue', 'Blue'), design('gold', 'Gold'), design('old', 'Old', 'retired')],
-    defaultRules: { everyone: 'blue', teacher: 'gold' },
+    defaultRules: { teacher: 'gold' },
 };
 const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body });
 
 let root;
 const show = () => act(async () => root.render(<CertificateDefaultsPage />));
-const selects = () => [...document.querySelectorAll('select')]; // everyone, school, college, teacher
+const selects = () => [...document.querySelectorAll('select')]; // school, college, teacher
 const choose = (index, value) => act(async () => {
     selects()[index].value = value;
     selects()[index].dispatchEvent(new Event('change', { bubbles: true }));
@@ -51,20 +51,29 @@ afterEach(async () => {
 });
 
 describe('default certificates page', () => {
-    it('shows the current defaults, and Everyone cannot be set to "Same as Everyone"', async () => {
+    it('shows one default per learner type, with no Everyone row', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        expect(selects().map((select) => select.value)).toEqual(['blue', 'same', 'same', 'gold']);
+        expect(selects().map((select) => select.value)).toEqual(['none', 'none', 'gold']);
+        expect(document.body.textContent).not.toContain('Everyone');
         expect(document.querySelector('[role="status"]')).toBeNull(); // the loader is gone once loaded
-        expect([...selects()[0].options].map((option) => option.value)).toEqual(['blue', 'gold']); // no retired design
-        expect(selects()[1].options[0].textContent).toBe('Same as Everyone: Blue');
+        expect([...selects()[0].options].map((option) => option.value)).toEqual(['none', 'blue', 'gold']); // no retired design
+        expect(selects()[0].options[0].textContent).toBe('No default certificate');
+        expect(document.body.textContent).toContain('No default certificate is set for this learner type');
+        expect(document.querySelector('a[href="/course-management/certificates/designs"]').textContent).toContain('Certificate Designs');
         expect(button('Save').disabled).toBe(true);
+    });
+
+    it('says when an older default for all learners still applies', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data: { ...data, defaultRules: { everyone: 'blue' } } })));
+        await show();
+        expect(document.body.textContent).toContain('Learner types without a default still get the older default for all learners: Blue.');
     });
 
     it('previews the chosen design with a sample course, inside a frame that cannot run scripts', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        await choose(2, 'gold');
+        await choose(1, 'gold');
         const frame = document.querySelector('iframe');
         expect(frame.getAttribute('srcdoc')).toBe('<p>Gold Sample Course</p>');
         expect(frame.getAttribute('sandbox')).toBe('');
@@ -73,13 +82,13 @@ describe('default certificates page', () => {
     it('sends only the changed rows and keeps them as the new saved state', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        await choose(3, 'same');
+        await choose(2, 'none');
         await choose(0, 'gold');
         await act(async () => button('Save').click());
         const [url, options] = fetch.mock.calls[1];
         expect(url).toBe('/api/certificates/defaults');
         expect(JSON.parse(options.body)).toEqual({
-            rules: [{ group: 'everyone', templateId: 'gold' }, { group: 'teacher', templateId: null }],
+            rules: [{ group: 'school_learner', templateId: 'gold' }, { group: 'teacher', templateId: null }],
         });
         expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Default certificates updated.' }));
         expect(button('Save').disabled).toBe(true);
@@ -103,6 +112,6 @@ describe('default certificates page', () => {
         expect(document.querySelector('[role="alert"]').textContent).toBe('Something went wrong');
         await act(async () => button('Retry').click());
         expect(document.querySelector('[role="alert"]')).toBeNull();
-        expect(selects()).toHaveLength(4);
+        expect(selects()).toHaveLength(3);
     });
 });
