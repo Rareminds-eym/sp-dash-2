@@ -27,7 +27,7 @@ const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body 
 
 let root;
 const show = () => act(async () => root.render(<CertificateDefaultsPage />));
-const selects = () => [...document.querySelectorAll('select')]; // school, college, teacher
+const selects = () => [...document.querySelectorAll('select')]; // school, college, teacher, anyone else (backup)
 const choose = (index, value) => act(async () => {
     selects()[index].value = value;
     selects()[index].dispatchEvent(new Event('change', { bubbles: true }));
@@ -51,11 +51,13 @@ afterEach(async () => {
 });
 
 describe('default certificates page', () => {
-    it('shows one default per learner type, with no Everyone row', async () => {
+    it('shows one default per learner type and a backup row', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        expect(selects().map((select) => select.value)).toEqual(['none', 'none', 'gold']);
-        expect(document.body.textContent).not.toContain('Everyone');
+        expect(selects().map((select) => select.value)).toEqual(['none', 'none', 'gold', 'none']);
+        expect(document.body.textContent).toContain('Anyone else');
+        expect(document.body.textContent).toContain("Backup: used when a learner's type is missing or their type has no default.");
+        expect(selects()[3].options[0].textContent).toBe('No backup certificate');
         expect(document.querySelector('[role="status"]')).toBeNull(); // the loader is gone once loaded
         expect([...selects()[0].options].map((option) => option.value)).toEqual(['none', 'blue', 'gold']); // no retired design
         expect(selects()[0].options[0].textContent).toBe('No default certificate');
@@ -64,10 +66,23 @@ describe('default certificates page', () => {
         expect(button('Save').disabled).toBe(true);
     });
 
-    it('says when an older default for all learners still applies', async () => {
+    it('shows learner types without a default using the backup, and previews it', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data: { ...data, defaultRules: { everyone: 'blue' } } })));
         await show();
-        expect(document.body.textContent).toContain('Learner types without a default still get the older default for all learners: Blue.');
+        expect(selects()[3].value).toBe('blue');
+        expect(selects()[0].options[0].textContent).toBe('Use backup: Blue');
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Blue Sample Course</p>');
+        expect(document.body.textContent).toContain('Backup: Blue, shown with sample details.');
+    });
+
+    it('can remove the backup', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data: { ...data, defaultRules: { everyone: 'blue' } } })));
+        await show();
+        await choose(3, 'none');
+        expect(selects()[0].options[0].textContent).toBe('No default certificate');
+        expect(document.body.textContent).toContain('No backup certificate is set');
+        await act(async () => button('Save').click());
+        expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ rules: [{ group: 'everyone', templateId: null }] });
     });
 
     it('previews the chosen design with a sample course, inside a frame that cannot run scripts', async () => {
@@ -112,6 +127,6 @@ describe('default certificates page', () => {
         expect(document.querySelector('[role="alert"]').textContent).toBe('Something went wrong');
         await act(async () => button('Retry').click());
         expect(document.querySelector('[role="alert"]')).toBeNull();
-        expect(selects()).toHaveLength(3);
+        expect(selects()).toHaveLength(4);
     });
 });

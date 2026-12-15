@@ -12,6 +12,9 @@ import { loadDefaultCertificates, saveDefaultCertificates } from '@/lib/certific
 import { CertificatePreview } from './course-management/CourseCertificateDialog'
 
 const NO_DEFAULT = 'none'
+// The backup default (no learner type) is used for learners whose type is missing or has no default of its own.
+const BACKUP = { value: EVERYONE, label: 'Anyone else' }
+const GROUPS = [...LEARNER_GROUPS, BACKUP]
 const SAMPLE_COURSE = { name: 'Sample Course', type: 'course' }
 
 /** The certificate each learner type gets from every course that has no certificate of its own. */
@@ -49,10 +52,9 @@ export default function CertificateDefaultsPage() {
     if (!data) return <PageLoader message="Loading default certificates..." />
 
     const templateById = new Map(data.templates.map((template) => [template.id, template]))
-    const changes = LEARNER_GROUPS.filter(({ value }) => (rules[value] ?? null) !== (data.defaultRules[value] ?? null))
+    const changes = GROUPS.filter(({ value }) => (rules[value] ?? null) !== (data.defaultRules[value] ?? null))
         .map(({ value }) => ({ group: value, templateId: rules[value] ?? null }))
-    // Older setups (seed files) have a default for every learner. It is no longer chosen here, but it still applies.
-    const olderDefault = templateById.get(data.defaultRules[EVERYONE])
+    const backupTemplate = templateById.get(rules[EVERYONE])
 
     const choose = (group, value) => {
         setRules((current) => ({ ...current, [group]: value === NO_DEFAULT ? null : value }))
@@ -85,7 +87,11 @@ export default function CertificateDefaultsPage() {
                         <SelectValue placeholder="Choose a certificate" />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value={NO_DEFAULT}>No default certificate</SelectItem>
+                        <SelectItem value={NO_DEFAULT}>
+                            {group === EVERYONE
+                                ? 'No backup certificate'
+                                : backupTemplate ? `Use backup: ${backupTemplate.name}` : 'No default certificate'}
+                        </SelectItem>
                         {data.templates
                             .filter((template) => template.status === 'published' || template.id === rules[group])
                             .map((template) => (
@@ -109,7 +115,8 @@ export default function CertificateDefaultsPage() {
         </div>
     )
 
-    const previewTemplate = templateById.get(rules[previewGroup])
+    // A learner type without a default gets the backup, so its preview shows the backup.
+    const previewTemplate = templateById.get(rules[previewGroup]) ?? backupTemplate
 
     return (
         <div className="space-y-6">
@@ -144,11 +151,12 @@ export default function CertificateDefaultsPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
                     {LEARNER_GROUPS.map(renderRow)}
-                    {olderDefault && (
-                        <p className="text-xs text-muted-foreground">
-                            Learner types without a default still get the older default for all learners: {olderDefault.name}.
+                    <div className="space-y-2 border-t pt-4">
+                        <p className="text-sm text-muted-foreground">
+                            Backup: used when a learner&apos;s type is missing or their type has no default.
                         </p>
-                    )}
+                        {renderRow(BACKUP)}
+                    </div>
                     <div className="flex justify-end border-t pt-4">
                         <Button onClick={save} disabled={saving || changes.length === 0}>
                             {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -158,16 +166,20 @@ export default function CertificateDefaultsPage() {
                 </div>
                 <div className="min-w-0 space-y-2">
                     <p className="text-sm font-medium">
-                        Preview: {LEARNER_GROUPS.find(({ value }) => value === previewGroup).label}
+                        Preview: {GROUPS.find(({ value }) => value === previewGroup).label}
                     </p>
                     {previewTemplate ? (
                         <>
                             <CertificatePreview key={previewTemplate.id} template={previewTemplate} course={SAMPLE_COURSE} />
-                            <p className="text-xs text-muted-foreground">{previewTemplate.name}, shown with sample details.</p>
+                            <p className="text-xs text-muted-foreground">
+                                {rules[previewGroup] ? '' : 'Backup: '}{previewTemplate.name}, shown with sample details.
+                            </p>
                         </>
                     ) : (
                         <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                            No default certificate is set for this learner type, so courses without their own certificate give them no certificate.
+                            {previewGroup === EVERYONE
+                                ? 'No backup certificate is set, so learners without a default get no certificate from courses without their own certificate.'
+                                : 'No default certificate is set for this learner type, so courses without their own certificate give them no certificate.'}
                         </p>
                     )}
                 </div>

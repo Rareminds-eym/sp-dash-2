@@ -61,11 +61,19 @@ describe('default certificates API', () => {
         expect(f.audit).toHaveBeenCalledWith(ADMIN, 'update_default_certificates', 'all courses', { rules });
     });
 
-    it.each([GOLD, null])('refuses an Everyone default (%s): defaults are set per learner type', async (templateId) => {
-        const response = await put({ rules: [{ group: 'everyone', templateId }] });
-        expect(response.status).toBe(400);
-        expect((await response.json()).error).toBe('Default certificates are set for each learner type.');
-        expect(f.from).not.toHaveBeenCalled();
+    it('saves the backup default (no learner type), used when a learner type has no default', async () => {
+        results.certificate_templates.data = [{ id: GOLD }];
+        expect((await put({ rules: [{ group: 'everyone', templateId: GOLD }] })).status).toBe(200);
+        expect(called('certificate_template_assignments', 'upsert')[0].args[0]).toEqual([
+            { course_id: null, learner_group: null, template_id: GOLD, updated_by: ADMIN },
+        ]);
+    });
+
+    it('removes only the backup default when it is cleared', async () => {
+        results.certificate_templates.data = []; // nothing to save, so no designs are looked up
+        expect((await put({ rules: [{ group: 'everyone', templateId: null }] })).status).toBe(200);
+        expect(called('certificate_template_assignments', 'is')[0].args).toEqual(['course_id', null]);
+        expect(called('certificate_template_assignments', 'or')[0].args).toEqual(['learner_group.is.null']);
     });
 
     it.each([
