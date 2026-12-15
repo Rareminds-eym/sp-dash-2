@@ -2,6 +2,7 @@
 import { dashboardRuntime } from '../lib/dashboard-runtime';
 
 export { ZohoExecutionAuthority } from './zoho-execution-authority';
+export { ZohoCandidateLookup } from './zoho-candidate-lookup';
 
 export default dashboardRuntime({
   fetch(request, env) {
