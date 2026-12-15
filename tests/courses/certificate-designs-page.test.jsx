@@ -71,12 +71,12 @@ describe('certificate designs page', () => {
     });
 
     it('shows which courses and defaults use a design', async () => {
-        const usage = [{ courseId: null, courseName: null, group: 'teacher' }, { courseId: 'c1', courseName: 'Python', group: 'everyone' }];
+        const usage = [{ courseId: null, courseName: null, group: 'teacher' }, { courseId: 'c1', courseName: 'Python', group: 'college_learner' }];
         vi.stubGlobal('fetch', vi.fn((url) => reply({ data: url.endsWith('/d2') ? { usage } : { templates } })));
         await render(<CertificateDesignsPage />);
         await click(button('Used by 3 certificate settings'));
         const rows = [...document.querySelectorAll('[role="dialog"] li')].map((row) => row.textContent);
-        expect(rows).toEqual(['Default certificateTeacher', 'PythonEveryone']);
+        expect(rows).toEqual(['Default certificateTeacher', 'PythonCollege learner']);
     });
 
     it('deletes an unused design after confirming', async () => {

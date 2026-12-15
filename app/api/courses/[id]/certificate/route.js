@@ -1,7 +1,6 @@
 import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
-import { EVERYONE } from '@/lib/certificates/course-certificate';
 import { CertificateRules, saveCourseCertificates } from '@/lib/certificates/save-course-certificates';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -20,7 +19,7 @@ const serverError = (action, error) => {
 const findCourse = (id) => supabaseAdmin.from('courses')
     .select('course_id, course_type').eq('course_id', id).is('deleted_at', null).maybeSingle();
 
-const rulesByGroup = (rows) => Object.fromEntries(rows.map((row) => [row.learner_group ?? EVERYONE, row.template_id]));
+const rulesByGroup = (rows) => Object.fromEntries(rows.map((row) => [row.learner_group, row.template_id]));
 
 /** GET /api/courses/[id]/certificate - the designs, this course's rules and the default rules. */
 export async function GET(request, { params }) {

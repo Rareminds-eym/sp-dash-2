@@ -18,7 +18,7 @@ import { BulkCertificateDialog } from '@/components/pages/course-management/Bulk
 const design = (id, name, status = 'published') => ({ id, name, status, width: 100, height: 70, labels: {}, html_template: `<p>${name} {{course_name}}</p>` });
 const data = {
     templates: [design('blue', 'Blue'), design('gold', 'Gold'), design('old', 'Old', 'retired')],
-    defaultRules: { everyone: 'blue', teacher: 'gold' },
+    defaultRules: { college_learner: 'blue', teacher: 'gold' },
 };
 const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body });
 
@@ -32,7 +32,7 @@ const show = async () => {
         <BulkCertificateDialog courseIds={['c1', 'c2']} open onOpenChange={onOpenChange} onSaved={onSaved} />,
     ));
 };
-const selects = () => [...document.querySelectorAll('select')]; // everyone, school, college, teacher
+const selects = () => [...document.querySelectorAll('select')]; // school, college, teacher
 const choose = (index, value) => act(async () => {
     selects()[index].value = value;
     selects()[index].dispatchEvent(new Event('change', { bubbles: true }));
@@ -59,7 +59,8 @@ describe('bulk certificate window', () => {
     it('starts with every learner type on "Keep as is", so Save is off', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        expect(selects().map((select) => select.value)).toEqual(['keep', 'keep', 'keep', 'keep']);
+        expect(selects().map((select) => select.value)).toEqual(['keep', 'keep', 'keep']);
+        expect(document.body.textContent).not.toContain('Everyone');
         expect(button('Save for 2 course(s)').disabled).toBe(true);
         expect(document.body.textContent).toContain('Each course keeps the certificate it has now.');
     });
@@ -67,28 +68,23 @@ describe('bulk certificate window', () => {
     it('names and previews the default, and only offers published designs', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        expect([...selects()[3].options].map((option) => option.textContent)).toEqual(['Keep as is', 'Use default: Gold', 'Blue', 'Gold']);
-        expect(selects()[1].options[1].textContent).toBe('Use default: Blue'); // school learner has no default, so Everyone's
-        await choose(3, 'default');
+        expect([...selects()[2].options].map((option) => option.textContent)).toEqual(['Keep as is', 'Use default: Gold', 'Blue', 'Gold']);
+        await choose(2, 'default');
         expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Gold Sample Course</p>');
-        // Everyone is kept as is, so a course with its own Everyone design would use that instead.
-        expect(document.body.textContent).toContain('Courses that have their own Everyone certificate use that one instead.');
     });
 
-    it('previews the Everyone choice of this window when a learner type goes back to default', async () => {
+    it('says when going back to default gives a learner type no certificate', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        await choose(0, 'gold');
-        await choose(1, 'default');
-        expect(selects()[1].options[1].textContent).toBe('Same as Everyone: Gold');
-        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Gold Sample Course</p>');
-        expect(document.body.textContent).not.toContain('use that one instead');
+        expect(selects()[0].options[1].textContent).toBe('Use default: No certificate'); // school learner has no default
+        await choose(0, 'default');
+        expect(document.body.textContent).toContain('No default certificate is set, so learners will not see a certificate button.');
     });
 
     it('previews the chosen design with a sample course, inside a frame that cannot run scripts', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        await choose(3, 'gold');
+        await choose(2, 'gold');
         const frame = document.querySelector('iframe');
         expect(frame.getAttribute('srcdoc')).toBe('<p>Gold Sample Course</p>');
         expect(frame.getAttribute('sandbox')).toBe('');
@@ -97,14 +93,14 @@ describe('bulk certificate window', () => {
     it('sends only the changed rows for every selected course, then clears the selection and closes', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        await choose(2, 'blue');
+        await choose(1, 'blue');
         await choose(0, 'default');
         await act(async () => button('Save for 2 course(s)').click());
         const [url, options] = fetch.mock.calls[1];
         expect(url).toBe('/api/courses/bulk-certificate');
         expect(JSON.parse(options.body)).toEqual({
             courseIds: ['c1', 'c2'],
-            rules: [{ group: 'everyone', templateId: null }, { group: 'college_learner', templateId: 'blue' }],
+            rules: [{ group: 'school_learner', templateId: null }, { group: 'college_learner', templateId: 'blue' }],
         });
         expect(onSaved).toHaveBeenCalled();
         expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -129,6 +125,6 @@ describe('bulk certificate window', () => {
         expect(document.querySelector('[role="alert"]').textContent).toBe('Something went wrong');
         await act(async () => button('Retry').click());
         expect(document.querySelector('[role="alert"]')).toBeNull();
-        expect(selects()).toHaveLength(4);
+        expect(selects()).toHaveLength(3);
     });
 });

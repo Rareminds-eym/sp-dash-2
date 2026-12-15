@@ -18,7 +18,7 @@ import { CourseCertificateDialog } from '@/components/pages/course-management/Co
 
 const design = (id, name) => ({ id, name, status: 'published', width: 100, height: 70, labels: {}, html_template: `<p>${name}</p>` });
 const data = { courseType: 'course', templates: [design('blue', 'Blue'), design('gold', 'Gold')],
-    courseRules: {}, defaultRules: { everyone: 'blue', teacher: 'gold' } };
+    courseRules: {}, defaultRules: { school_learner: 'blue', teacher: 'gold' } };
 const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body });
 
 let root;
@@ -27,7 +27,7 @@ const show = async () => {
     onOpenChange = vi.fn();
     await act(async () => root.render(<CourseCertificateDialog course={{ id: 'c1', name: 'River' }} open onOpenChange={onOpenChange} />));
 };
-const selects = () => [...document.querySelectorAll('select')]; // everyone, school, college, teacher
+const selects = () => [...document.querySelectorAll('select')]; // school, college, teacher
 const choose = (index, value) => act(async () => {
     selects()[index].value = value;
     selects()[index].dispatchEvent(new Event('change', { bubbles: true }));
@@ -51,22 +51,22 @@ afterEach(async () => {
 });
 
 describe('course certificate window', () => {
-    it('shows what each learner type gets, and updates it when Everyone changes', async () => {
+    it('shows only the learner types, each with its default design', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        expect(selects()[3].options[0].textContent).toBe('Default: Gold');
-        await choose(0, 'blue');
-        expect(selects()[3].options[0].textContent).toBe('Same as Everyone: Blue');
+        expect(selects()).toHaveLength(3);
+        expect(document.body.textContent).not.toContain('Everyone');
+        expect(selects().map((select) => select.options[0].textContent)).toEqual(['Default: Blue', 'Default: No certificate', 'Default: Gold']);
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Blue</p>'); // school learner's default
     });
 
-    it('shows Everyone on the default as plain "Default", pointing to the defaults page instead of a preview', async () => {
+    it('says when a learner type gets no certificate, pointing to the defaults page', async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ data })));
         await show();
-        expect(selects()[0].options[0].textContent).toBe('Default');
+        await choose(1, 'default');
         expect(document.querySelector('iframe')).toBeNull();
+        expect(document.body.textContent).toContain('No certificate is set for this learner type');
         expect(document.querySelector('a').getAttribute('href')).toBe('/course-management/certificates');
-        await choose(0, 'gold'); // a design of its own is previewed as before
-        expect(document.querySelector('iframe').getAttribute('srcdoc')).toBe('<p>Gold</p>');
     });
 
     it('previews the chosen design inside a frame that cannot run scripts', async () => {
@@ -80,10 +80,10 @@ describe('course certificate window', () => {
     });
 
     it('sends only the changed rows and closes', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => reply({ data: { ...data, courseRules: { everyone: 'blue', teacher: 'gold' } } })));
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data: { ...data, courseRules: { school_learner: 'blue', teacher: 'gold' } } })));
         await show();
         expect(button('Save').disabled).toBe(true);
-        await choose(3, 'default');
+        await choose(2, 'default');
         await act(async () => button('Save').click());
         expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ rules: [{ group: 'teacher', templateId: null }] });
         expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -92,11 +92,11 @@ describe('course certificate window', () => {
     it('stays open with the choices kept when saving fails', async () => {
         vi.stubGlobal('fetch', vi.fn((_url, options) => (options.method ? reply({ error: 'Try later' }, false) : reply({ data }))));
         await show();
-        await choose(0, 'gold');
+        await choose(1, 'gold');
         await act(async () => button('Save').click());
         expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Try later', variant: 'destructive' }));
         expect(onOpenChange).not.toHaveBeenCalled();
-        expect(selects()[0].value).toBe('gold');
+        expect(selects()[1].value).toBe('gold');
     });
 
     it('shows the error when certificates cannot be loaded', async () => {
@@ -113,7 +113,7 @@ describe('course certificate window', () => {
         await show();
         await act(async () => button('Retry').click());
         expect(document.querySelector('[role="alert"]')).toBeNull();
-        expect(selects()).toHaveLength(4);
+        expect(selects()).toHaveLength(3);
     });
 
     it.each([

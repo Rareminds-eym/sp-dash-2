@@ -47,17 +47,17 @@ const put = (body: unknown) => PUT(new Request('http://localhost/api', { method:
 describe('bulk course certificate API', () => {
     it('lists the designs that are not drafts, with the default rules', async () => {
         results.certificate_template_assignments.data = [
-            { learner_group: null, template_id: BLUE }, { learner_group: 'teacher', template_id: ADMIN },
+            { learner_group: 'school_learner', template_id: BLUE }, { learner_group: 'teacher', template_id: ADMIN },
         ];
         const response = await GET(new Request('http://localhost/api'));
         expect(response.status).toBe(200);
-        expect((await response.json()).data).toEqual({ templates: [{ id: BLUE }], defaultRules: { everyone: BLUE, teacher: ADMIN } });
+        expect((await response.json()).data).toEqual({ templates: [{ id: BLUE }], defaultRules: { school_learner: BLUE, teacher: ADMIN } });
         expect(called('certificate_templates', 'neq')[0].args).toEqual(['status', 'draft']);
         expect(called('certificate_template_assignments', 'is')[0].args).toEqual(['course_id', null]);
     });
 
     it('gives every selected course the chosen design and removes rules set back to default', async () => {
-        const rules = [{ group: 'teacher', templateId: BLUE }, { group: 'everyone', templateId: null }];
+        const rules = [{ group: 'teacher', templateId: BLUE }, { group: 'school_learner', templateId: null }];
         expect((await put({ courseIds: [id(1), id(2), id(1)], rules })).status).toBe(200);
         expect(called('certificate_template_assignments', 'upsert')[0].args).toEqual([[
             { course_id: id(1), learner_group: 'teacher', template_id: BLUE, updated_by: ADMIN },
@@ -65,8 +65,13 @@ describe('bulk course certificate API', () => {
         ], { onConflict: 'course_id,learner_group' }]);
         // The delete must stay limited to the selected courses: without it, the default rules would go too.
         expect(called('certificate_template_assignments', 'in')[0].args).toEqual(['course_id', [id(1), id(2)]]);
-        expect(called('certificate_template_assignments', 'or')[0].args).toEqual(['learner_group.is.null']);
+        expect(called('certificate_template_assignments', 'or')[0].args).toEqual(['learner_group.in.(school_learner)']);
         expect(f.audit).toHaveBeenCalledWith(ADMIN, 'bulk_update_course_certificate', '2 courses', { courseIds: [id(1), id(2)], rules });
+    });
+
+    it.each([BLUE, null])('refuses an Everyone rule (%s): certificates are set per learner type', async (templateId) => {
+        expect((await put({ courseIds: [id(1)], rules: [{ group: 'everyone', templateId }] })).status).toBe(400);
+        expect(f.from).not.toHaveBeenCalled();
     });
 
     it('sends a long selection in parts of at most 200 courses', async () => {

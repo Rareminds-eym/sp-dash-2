@@ -38,12 +38,12 @@ const put = (body: unknown) => PUT(new Request('http://localhost/api', { method:
 describe('default certificates API', () => {
     it('returns the designs and only the default rules', async () => {
         results.certificate_template_assignments.data = [
-            { learner_group: null, template_id: BLUE }, { learner_group: 'teacher', template_id: GOLD },
+            { learner_group: 'school_learner', template_id: BLUE }, { learner_group: 'teacher', template_id: GOLD },
         ];
         const response = await GET(new Request('http://localhost/api'));
         expect(response.status).toBe(200);
         expect((await response.json()).data).toEqual({
-            templates: [{ id: BLUE }, { id: GOLD }], defaultRules: { everyone: BLUE, teacher: GOLD },
+            templates: [{ id: BLUE }, { id: GOLD }], defaultRules: { school_learner: BLUE, teacher: GOLD },
         });
         expect(called('certificate_template_assignments', 'is')[0].args).toEqual(['course_id', null]);
     });
@@ -61,19 +61,10 @@ describe('default certificates API', () => {
         expect(f.audit).toHaveBeenCalledWith(ADMIN, 'update_default_certificates', 'all courses', { rules });
     });
 
-    it('saves the backup default (no learner type), used when a learner type has no default', async () => {
-        results.certificate_templates.data = [{ id: GOLD }];
-        expect((await put({ rules: [{ group: 'everyone', templateId: GOLD }] })).status).toBe(200);
-        expect(called('certificate_template_assignments', 'upsert')[0].args[0]).toEqual([
-            { course_id: null, learner_group: null, template_id: GOLD, updated_by: ADMIN },
-        ]);
-    });
-
-    it('removes only the backup default when it is cleared', async () => {
-        results.certificate_templates.data = []; // nothing to save, so no designs are looked up
-        expect((await put({ rules: [{ group: 'everyone', templateId: null }] })).status).toBe(200);
-        expect(called('certificate_template_assignments', 'is')[0].args).toEqual(['course_id', null]);
-        expect(called('certificate_template_assignments', 'or')[0].args).toEqual(['learner_group.is.null']);
+    it.each([GOLD, null])('refuses an Everyone default (%s): defaults are set per learner type', async (templateId) => {
+        const response = await put({ rules: [{ group: 'everyone', templateId }] });
+        expect(response.status).toBe(400);
+        expect(f.from).not.toHaveBeenCalled();
     });
 
     it.each([

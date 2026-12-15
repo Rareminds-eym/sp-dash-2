@@ -11,13 +11,12 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { EVERYONE, LEARNER_GROUPS, fallbackFor } from '@/lib/certificates/course-certificate'
+import { LEARNER_GROUPS, defaultFor } from '@/lib/certificates/course-certificate'
 import { loadCertificateDesigns, saveBulkCertificates } from '@/lib/certificates/course-certificate-api'
 import { CertificatePreview } from './CourseCertificateDialog'
 
 const KEEP = 'keep'
 const USE_DEFAULT = 'default'
-const GROUPS = [{ value: EVERYONE, label: 'Everyone' }, ...LEARNER_GROUPS]
 // The selected courses can have different names, so the preview shows a sample one.
 const SAMPLE_COURSE = { name: 'Sample Course', type: 'course' }
 
@@ -28,7 +27,7 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
     const [loadError, setLoadError] = useState('')
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [choices, setChoices] = useState({})
-    const [previewGroup, setPreviewGroup] = useState(EVERYONE)
+    const [previewGroup, setPreviewGroup] = useState(LEARNER_GROUPS[0].value)
     const [saving, setSaving] = useState(false)
 
     useEffect(() => {
@@ -37,7 +36,7 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
         setData(null)
         setLoadError('')
         setChoices({})
-        setPreviewGroup(EVERYONE)
+        setPreviewGroup(LEARNER_GROUPS[0].value)
         loadCertificateDesigns(controller.signal)
             .then((loaded) => { if (!controller.signal.aborted) setData(loaded) })
             .catch((error) => { if (!controller.signal.aborted) setLoadError(error.message) })
@@ -45,23 +44,16 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
     }, [open, loadAttempt])
 
     const count = courseIds.length
-    const changes = GROUPS.filter(({ value }) => choices[value] && choices[value] !== KEEP)
+    const changes = LEARNER_GROUPS.filter(({ value }) => choices[value] && choices[value] !== KEEP)
         .map(({ value }) => ({ group: value, templateId: choices[value] === USE_DEFAULT ? null : choices[value] }))
 
     const templateById = new Map((data?.templates ?? []).map((template) => [template.id, template]))
     const nameOf = (templateId) => templateById.get(templateId)?.name ?? 'No certificate'
 
-    /**
-     * What "Use default" gives a learner type. If this window also sets Everyone, each course falls back to that design;
-     * otherwise it falls back to the defaults, unless a course keeps an Everyone design of its own (exact is false then).
-     */
+    /** What "Use default" gives a learner type: its design on the Default Certificates page. */
     const defaultChoice = (group) => {
-        const everyone = choices[EVERYONE] ?? KEEP
-        if (group !== EVERYONE && everyone !== KEEP && everyone !== USE_DEFAULT) {
-            return { templateId: everyone, label: `Same as Everyone: ${nameOf(everyone)}`, exact: true }
-        }
-        const { templateId } = fallbackFor(group, {}, data.defaultRules)
-        return { templateId, label: `Use default: ${nameOf(templateId)}`, exact: group === EVERYONE || everyone === USE_DEFAULT }
+        const templateId = defaultFor(group, data.defaultRules)
+        return { templateId, label: `Use default: ${nameOf(templateId)}` }
     }
 
     const choose = (group, value) => {
@@ -141,25 +133,16 @@ export function BulkCertificateDialog({ courseIds, open, onOpenChange, onSaved }
                 ) : (
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                         <div className="min-w-0 space-y-4">
-                            {renderRow(GROUPS[0])}
-                            <p className="border-t pt-4 text-sm text-muted-foreground">
-                                Different certificate for a learner type (optional)
-                            </p>
-                            {GROUPS.slice(1).map(renderRow)}
+                            {LEARNER_GROUPS.map(renderRow)}
                         </div>
                         <div className="min-w-0 space-y-2">
                             <p className="text-sm font-medium">
-                                Preview: {GROUPS.find(({ value }) => value === previewGroup).label}
+                                Preview: {LEARNER_GROUPS.find(({ value }) => value === previewGroup).label}
                             </p>
                             {previewTemplate ? (
                                 <>
                                     <CertificatePreview key={previewTemplate.id} template={previewTemplate} course={SAMPLE_COURSE} />
                                     <p className="text-xs text-muted-foreground">{previewTemplate.name}, shown with sample details.</p>
-                                    {previewDefault && !previewDefault.exact && (
-                                        <p className="text-xs text-muted-foreground">
-                                            Courses that have their own Everyone certificate use that one instead.
-                                        </p>
-                                    )}
                                 </>
                             ) : (
                                 <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">

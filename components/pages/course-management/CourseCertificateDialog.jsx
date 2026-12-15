@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { EVERYONE, LEARNER_GROUPS, fallbackFor, previewHtml } from '@/lib/certificates/course-certificate'
+import { LEARNER_GROUPS, defaultFor, previewHtml } from '@/lib/certificates/course-certificate'
 import { loadCourseCertificate, saveCourseCertificate } from '@/lib/certificates/course-certificate-api'
 
 const USE_DEFAULT = 'default'
@@ -63,7 +63,7 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
     const [loadError, setLoadError] = useState('')
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [rules, setRules] = useState({})
-    const [previewGroup, setPreviewGroup] = useState(EVERYONE)
+    const [previewGroup, setPreviewGroup] = useState(LEARNER_GROUPS[0].value)
     const [saving, setSaving] = useState(false)
     const courseId = open ? course?.id : null
 
@@ -73,7 +73,7 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
         setData(null)
         setLoadError('')
         setRules({})
-        setPreviewGroup(EVERYONE)
+        setPreviewGroup(LEARNER_GROUPS[0].value)
         loadCourseCertificate(courseId, controller.signal)
             .then((loaded) => {
                 if (controller.signal.aborted) return
@@ -89,20 +89,13 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
     if (!course) return null
 
     const templateById = new Map((data?.templates ?? []).map((template) => [template.id, template]))
-    const groups = [{ value: EVERYONE, label: 'Everyone' }, ...LEARNER_GROUPS]
     const changes = data
-        ? groups.filter(({ value }) => (rules[value] ?? null) !== (data.courseRules[value] ?? null))
+        ? LEARNER_GROUPS.filter(({ value }) => (rules[value] ?? null) !== (data.courseRules[value] ?? null))
             .map(({ value }) => ({ group: value, templateId: rules[value] ?? null }))
         : []
 
-    const templateFor = (group) => templateById.get(rules[group] ?? fallbackFor(group, rules, data.defaultRules).templateId)
-    const defaultLabel = (group) => {
-        // The Everyone default is chosen on the Default Certificates page, so no design name is shown for it here.
-        if (group === EVERYONE) return 'Default'
-        const { templateId, source } = fallbackFor(group, rules, data.defaultRules)
-        const name = templateById.get(templateId)?.name ?? 'No certificate'
-        return source === 'course' ? `Same as Everyone: ${name}` : `Default: ${name}`
-    }
+    const templateFor = (group) => templateById.get(rules[group] ?? defaultFor(group, data.defaultRules))
+    const defaultLabel = (group) => `Default: ${templateById.get(defaultFor(group, data.defaultRules))?.name ?? 'No certificate'}`
 
     const choose = (group, value) => {
         setRules((current) => ({ ...current, [group]: value === USE_DEFAULT ? null : value }))
@@ -159,8 +152,7 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
         </div>
     )
 
-    const previewsDefault = previewGroup === EVERYONE && !rules[EVERYONE]
-    const previewTemplate = data && !previewsDefault && templateFor(previewGroup)
+    const previewTemplate = data && templateFor(previewGroup)
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
@@ -185,25 +177,13 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
                 ) : (
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                         <div className="min-w-0 space-y-4">
-                            {renderRow(groups[0])}
-                            <p className="border-t pt-4 text-sm text-muted-foreground">
-                                Different certificate for a learner type (optional)
-                            </p>
-                            {groups.slice(1).map(renderRow)}
+                            {LEARNER_GROUPS.map(renderRow)}
                         </div>
                         <div className="min-w-0 space-y-2">
                             <p className="text-sm font-medium">
-                                Preview: {groups.find(({ value }) => value === previewGroup).label}
+                                Preview: {LEARNER_GROUPS.find(({ value }) => value === previewGroup).label}
                             </p>
-                            {previewsDefault ? (
-                                <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                                    Learners get the default certificate, which is set for all courses on the{' '}
-                                    <Link href="/course-management/certificates" className="font-medium text-primary underline">
-                                        Default Certificates
-                                    </Link>{' '}
-                                    page.
-                                </p>
-                            ) : previewTemplate ? (
+                            {previewTemplate ? (
                                 <>
                                     <CertificatePreview
                                         key={previewTemplate.id}
@@ -216,7 +196,12 @@ export function CourseCertificateDialog({ course, open, onOpenChange }) {
                                 </>
                             ) : (
                                 <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                                    No certificate is set, so learners will not see a certificate button.
+                                    No certificate is set for this learner type, so they will not see a certificate button.{' '}
+                                    Defaults are set on the{' '}
+                                    <Link href="/course-management/certificates" className="font-medium text-primary underline">
+                                        Default Certificates
+                                    </Link>{' '}
+                                    page.
                                 </p>
                             )}
                         </div>

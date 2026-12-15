@@ -5,10 +5,10 @@ import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EVERYONE, LEARNER_GROUPS } from '@/lib/certificates/course-certificate'
+import { LEARNER_GROUPS } from '@/lib/certificates/course-certificate'
 import { loadCertificateTemplateUsage } from '@/lib/certificates/course-certificate-api'
 
-const GROUP_LABELS = Object.fromEntries([[EVERYONE, 'Everyone'], ...LEARNER_GROUPS.map(({ value, label }) => [value, label])])
+const GROUP_LABELS = Object.fromEntries(LEARNER_GROUPS.map(({ value, label }) => [value, label]))
 
 /**
  * The courses and defaults that use a design. Shown from "Used by", and when a design cannot be deleted

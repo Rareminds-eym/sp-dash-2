@@ -44,23 +44,23 @@ const put = (body: unknown) => PUT(new Request('http://localhost/api', { method:
 describe('course certificate API', () => {
     it('returns the designs with the course rules and default rules kept apart', async () => {
         results.certificate_template_assignments.data = [
-            { course_id: null, learner_group: null, template_id: BLUE },
+            { course_id: null, learner_group: 'school_learner', template_id: BLUE },
             { course_id: COURSE, learner_group: 'teacher', template_id: ADMIN },
         ];
         const response = await get();
         expect(response.status).toBe(200);
         expect((await response.json()).data).toEqual({
-            courseType: 'webinar', templates: [{ id: BLUE }], courseRules: { teacher: ADMIN }, defaultRules: { everyone: BLUE },
+            courseType: 'webinar', templates: [{ id: BLUE }], courseRules: { teacher: ADMIN }, defaultRules: { school_learner: BLUE },
         });
     });
 
     it('saves chosen designs, removes the ones set back to default, and records who did it', async () => {
         const rules = [
-            { group: 'everyone', templateId: BLUE }, { group: 'teacher', templateId: BLUE }, { group: 'college_learner', templateId: null },
+            { group: 'school_learner', templateId: BLUE }, { group: 'teacher', templateId: BLUE }, { group: 'college_learner', templateId: null },
         ];
         expect((await put({ rules })).status).toBe(200);
         expect(called('certificate_template_assignments', 'upsert')[0].args).toEqual([[
-            { course_id: COURSE, learner_group: null, template_id: BLUE, updated_by: ADMIN },
+            { course_id: COURSE, learner_group: 'school_learner', template_id: BLUE, updated_by: ADMIN },
             { course_id: COURSE, learner_group: 'teacher', template_id: BLUE, updated_by: ADMIN },
         ], { onConflict: 'course_id,learner_group' }]);
         // The delete must stay limited to this course: without it, the default rules would go too.
@@ -69,11 +69,9 @@ describe('course certificate API', () => {
         expect(f.audit).toHaveBeenCalledWith(ADMIN, 'update_course_certificate', COURSE, { rules });
     });
 
-    it('removes the everyone rule by its NULL learner group', async () => {
-        results.certificate_templates.data = [];
-        expect((await put({ rules: [{ group: 'everyone', templateId: null }] })).status).toBe(200);
-        expect(called('certificate_template_assignments', 'or')[0].args).toEqual(['learner_group.is.null']);
-        expect(called('certificate_template_assignments', 'upsert')).toHaveLength(0);
+    it.each([BLUE, null])('refuses an Everyone rule (%s): certificates are set per learner type', async (templateId) => {
+        expect((await put({ rules: [{ group: 'everyone', templateId }] })).status).toBe(400);
+        expect(f.from).not.toHaveBeenCalled();
     });
 
     it.each([

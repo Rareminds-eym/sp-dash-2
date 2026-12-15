@@ -1,7 +1,6 @@
 import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
-import { EVERYONE } from '@/lib/certificates/course-certificate';
 import { CertificateRules, saveCourseCertificates } from '@/lib/certificates/save-course-certificates';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -41,7 +40,7 @@ export async function GET(request) {
             success: true,
             data: {
                 templates: templates.data,
-                defaultRules: Object.fromEntries(rules.data.map((rule) => [rule.learner_group ?? EVERYONE, rule.template_id])),
+                defaultRules: Object.fromEntries(rules.data.map((rule) => [rule.learner_group, rule.template_id])),
             },
         });
     } catch (error) {

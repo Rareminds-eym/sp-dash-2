@@ -140,14 +140,14 @@ describe('where a design is used', () => {
         results.certificate_templates = found();
         results.certificate_template_assignments = { data: [
             rule({ title: 'Python', deleted_at: null }, 'teacher'),
-            rule({ title: 'Gone', deleted_at: '2026-12-01' }, null),
+            rule({ title: 'Gone', deleted_at: '2026-12-01' }, 'college_learner'),
             rule(null, 'school_learner'),
-            rule({ title: 'AI Basics', deleted_at: null }, null),
+            rule({ title: 'AI Basics', deleted_at: null }, 'school_learner'),
         ], error: null };
         const response = await one(GET_ONE);
         expect((await response.json()).data.usage).toEqual([
             { courseId: null, courseName: null, group: 'school_learner' },
-            { courseId: 'c-AI Basics', courseName: 'AI Basics', group: 'everyone' },
+            { courseId: 'c-AI Basics', courseName: 'AI Basics', group: 'school_learner' },
             { courseId: 'c-Python', courseName: 'Python', group: 'teacher' },
         ]);
     });
