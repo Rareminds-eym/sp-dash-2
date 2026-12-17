@@ -118,7 +118,7 @@ async function findUserIdsByName(search) {
  * event labels. An optional event filter narrows the eligible result set before pagination;
  * it does not change educator eligibility or subscription selection.
  *
- * Query: page, limit, search, planType (freemium|premium|other), status, startDate, endDate,
+ * Query: page, limit, search, planType (free|paid), status, startDate, endDate,
  *        event=100k educators, export=true (every matching row, for the CSV download)
  */
 export async function GET(request) {
