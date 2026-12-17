@@ -138,18 +138,32 @@ const rule = (course: { title: string; deleted_at: string | null } | null, group
 describe('where a design is used', () => {
     it('lists defaults first, then courses by name, leaving out deleted courses', async () => {
         results.certificate_templates = found();
-        results.certificate_template_assignments = { data: [
-            rule({ title: 'Python', deleted_at: null }, 'teacher'),
-            rule({ title: 'Gone', deleted_at: '2026-12-01' }, 'college_learner'),
-            rule(null, 'school_learner'),
-            rule({ title: 'AI Basics', deleted_at: null }, 'school_learner'),
-        ], error: null };
+        // The defaults, then the rules whose course is not deleted.
+        results.certificate_template_assignments = [
+            { data: [rule(null, 'teacher'), rule(null, 'school_learner')], error: null },
+            { data: [
+                rule({ title: 'Python', deleted_at: null }, 'teacher'),
+                rule({ title: 'AI Basics', deleted_at: null }, 'teacher'),
+                rule({ title: 'AI Basics', deleted_at: null }, 'school_learner'),
+            ], error: null },
+        ];
         const response = await one(GET_ONE);
         expect((await response.json()).data.usage).toEqual([
             { courseId: null, courseName: null, group: 'school_learner' },
+            { courseId: null, courseName: null, group: 'teacher' },
             { courseId: 'c-AI Basics', courseName: 'AI Basics', group: 'school_learner' },
+            { courseId: 'c-AI Basics', courseName: 'AI Basics', group: 'teacher' },
             { courseId: 'c-Python', courseName: 'Python', group: 'teacher' },
         ]);
+    });
+
+    it('leaves out deleted courses in the database, so they never use up the rows a read returns', async () => {
+        results.certificate_templates = found();
+        results.certificate_template_assignments = { data: [], error: null };
+        await one(GET_ONE);
+        const filters = called('certificate_template_assignments', 'is').map((call) => call.args);
+        expect(filters).toEqual([['course_id', null], ['courses.deleted_at', null]]);
+        expect(called('certificate_template_assignments', 'select')[1].args[0]).toContain('courses!inner(');
     });
 
     it('answers 404 for a deleted design', async () => {
@@ -201,7 +215,10 @@ describe('delete', () => {
 
     it('refuses while courses or defaults use the design, and says which', async () => {
         results.certificate_templates = found();
-        results.certificate_template_assignments = { data: [rule({ title: 'Python', deleted_at: null }, 'teacher')], error: null };
+        results.certificate_template_assignments = [
+            { data: [], error: null },
+            { data: [rule({ title: 'Python', deleted_at: null }, 'teacher')], error: null },
+        ];
         const response = await one(DELETE);
         expect(response.status).toBe(409);
         expect((await response.json()).usage).toEqual([{ courseId: 'c-Python', courseName: 'Python', group: 'teacher' }]);

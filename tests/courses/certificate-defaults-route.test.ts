@@ -83,6 +83,15 @@ describe('default certificates API', () => {
         expect(called('certificate_template_assignments', 'upsert')).toHaveLength(0);
     });
 
+    it('says the design is no longer available when it is deleted while saving', async () => {
+        results.certificate_templates.data = [{ id: GOLD }];
+        results.certificate_template_assignments.error = { code: '23503', message: 'foreign key' };
+        const response = await put({ rules: [{ group: 'teacher', templateId: GOLD }] });
+        expect(response.status).toBe(409);
+        expect((await response.json()).error).toContain('no longer available');
+        expect(f.audit).not.toHaveBeenCalled();
+    });
+
     it('hides database details when saving fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         results.certificate_templates.data = [{ id: GOLD }];
