@@ -197,6 +197,37 @@ describe('upload certificate design', () => {
         expect(onUploaded).toHaveBeenCalled();
     });
 
+    it('keeps the HTML file chosen last when an earlier one finishes reading later', async () => {
+        await open();
+        const slow = html('<div class="background">old design</div>');
+        slow.text = () => new Promise((resolve) => { setTimeout(() => resolve('<div class="background">old design</div>'), 60); });
+        await pick('design-html', [slow]);
+        await pick('design-html', [html('<div class="background">new design</div>')]);
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 80); }); });
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toContain('new design');
+    });
+
+    it('says so when the HTML file cannot be read', async () => {
+        await open();
+        const broken = html('x');
+        broken.text = () => Promise.reject(new Error('read failed'));
+        await pick('design-html', [broken]);
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: '"design.html" could not be read. Please choose it again.' }));
+        expect(document.querySelector('iframe')).toBeNull();
+    });
+
+    it('stays open with the admin\'s work when the upload fails for a reason the server did not give', async () => {
+        await open();
+        await type('design-name', 'Gold Seal');
+        await pick('design-html', [html('<div class="background">x</div>')]);
+        vi.spyOn(FormData.prototype, 'append').mockImplementation(() => { throw new Error('Could not prepare the upload.'); });
+        await click(button('Upload as draft'));
+        vi.restoreAllMocks();
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Could not prepare the upload.' }));
+        expect(document.getElementById('design-name').value).toBe('Gold Seal');
+        expect(onUploaded).not.toHaveBeenCalled();
+    });
+
     it("shows the server's problems when the upload is refused", async () => {
         vi.stubGlobal('fetch', vi.fn(() => reply({ error: 'This design cannot be used yet.', problems: ['Server found a problem.'] }, false)));
         await open();

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -29,6 +29,7 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded }) {
     const [converting, setConverting] = useState(false)
     const [serverProblems, setServerProblems] = useState([])
     const [uploading, setUploading] = useState(false)
+    const latestHtml = useRef(null) // the file chosen last: an older read that finishes later is ignored
 
     // The design as it will be saved, with stand-in image ids; the preview swaps them for the pictures themselves.
     const design = useMemo(() => {
@@ -45,8 +46,17 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded }) {
     const canUpload = name.trim() && design && !design.problems.length && sizeValid && !converting && !uploading
 
     const chooseHtml = async (file) => {
+        latestHtml.current = file
         setServerProblems([])
-        setHtml(file ? { fileName: file.name, text: await file.text() } : null)
+        if (!file) return setHtml(null)
+        try {
+            const text = await file.text()
+            if (latestHtml.current === file) setHtml({ fileName: file.name, text })
+        } catch {
+            if (latestHtml.current !== file) return
+            setHtml(null)
+            toast({ title: 'Error', description: `"${file.name}" could not be read. Please choose it again.`, variant: 'destructive' })
+        }
     }
 
     const addImages = async (files) => {
@@ -85,7 +95,7 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded }) {
             toast({ title: 'Success!', description: `"${name.trim()}" was saved as a draft. Publish it to use it.` })
             onUploaded()
         } catch (error) {
-            setServerProblems(error.problems)
+            setServerProblems(error.problems ?? [])
             toast({ title: 'Error', description: error.message, variant: 'destructive' })
         } finally {
             setUploading(false)

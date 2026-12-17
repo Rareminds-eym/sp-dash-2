@@ -49,7 +49,8 @@ export function BulkActionBar({ selectedCount, onClearSelection, onDelete, isDel
                     )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="secondary" onClick={onSetCertificate} disabled={isDeleting}>
+                    {/* Wait for Select All, so the dialog never opens on a selection that is still changing. */}
+                    <Button variant="secondary" onClick={onSetCertificate} disabled={isDeleting || isSelecting}>
                         <Award className="h-4 w-4 mr-2" />
                         Set Certificate
                     </Button>
