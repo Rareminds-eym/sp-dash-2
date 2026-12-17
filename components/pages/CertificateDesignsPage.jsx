@@ -51,7 +51,8 @@ export default function CertificateDesignsPage() {
     }, [loadAttempt])
 
     const reload = () => setLoadAttempt((attempt) => attempt + 1)
-    const update = (id, change) => setTemplates((current) => current.map((item) => (item.id === id ? { ...item, ...change } : item)))
+    // While the list reloads it is null: skip the change, the reload brings the saved designs anyway.
+    const update = (id, change) => setTemplates((current) => current?.map((item) => (item.id === id ? { ...item, ...change } : item)) ?? null)
     const failed = (error) => toast({ title: 'Error', description: error.message, variant: 'destructive' })
 
     const publish = async (template) => {
@@ -87,7 +88,7 @@ export default function CertificateDesignsPage() {
         setBusy(true)
         try {
             await deleteCertificateTemplate(template.id)
-            setTemplates((current) => current.filter((item) => item.id !== template.id))
+            setTemplates((current) => current?.filter((item) => item.id !== template.id) ?? null)
             toast({ title: 'Success!', description: `"${template.name}" was deleted.` })
         } catch (error) {
             if (error.usage) setUsage({ template, blocked: true })

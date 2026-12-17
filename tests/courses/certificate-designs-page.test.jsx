@@ -143,6 +143,37 @@ describe('certificate designs page', () => {
         await click(button('Retry'));
         expect(document.body.textContent).toContain('No certificate designs yet.');
     });
+
+    it('stays up when a publish finishes while the list is reloading after an upload', async () => {
+        let finishPublish;
+        let finishReload;
+        let lists = 0;
+        vi.stubGlobal('fetch', vi.fn((url, options) => {
+            if (options?.method === 'PATCH') return new Promise((resolve) => { finishPublish = () => resolve({ ok: true, json: async () => ({ success: true }) }); });
+            if (options?.method === 'POST') return reply({ success: true, data: { id: 'd3' } });
+            lists += 1;
+            if (lists === 1) return reply({ data: { templates } });
+            return new Promise((resolve) => { finishReload = () => resolve({ ok: true, json: async () => ({ data: { templates } }) }); });
+        }));
+        await render(<CertificateDesignsPage />);
+        await click(button('Publish')); // still waiting for the server
+        await click(button('Upload Design'));
+        const name = document.getElementById('design-name');
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(name, 'New');
+            name.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const input = document.getElementById('design-html');
+        await act(async () => {
+            Object.defineProperty(input, 'files', { value: [new File(['<div class="background">x</div>'], 'd.html')], configurable: true });
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            await new Promise((resolve) => { setTimeout(resolve, 20); });
+        });
+        await click(button('Upload as draft')); // the list now reloads
+        await act(async () => finishPublish());
+        await act(async () => finishReload());
+        expect(card('Gold Seal')).toBeTruthy();
+    });
 });
 
 describe('upload certificate design', () => {
