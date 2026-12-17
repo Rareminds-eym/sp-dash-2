@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { requireEducatorAdmin, PLATFORM_ORG_ID } from '@/lib/educator-admin';
+import { requireEducatorAdmin } from '@/lib/educator-admin';
+import { platformOrgId } from '@/lib/platform-org';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validDate(value){return /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().startsWith(value);}
 export async function GET(request){
@@ -12,7 +13,7 @@ export async function GET(request){
  let query=supabaseAdmin.from('organization_staff_attendence').select(`id,date,status,remarks,marked_at,organization_staff_id,session_id,
  staff:organization_staff!inner(id,first_name,last_name,employee_id,organization_id),
  session:college_attendance_sessions(subject_name,start_time,end_time,organization_staff_id),
- organization:organizations(name)`,{count:'exact'}).eq('staff.organization_id',PLATFORM_ORG_ID);
+ organization:organizations(name)`,{count:'exact'}).eq('staff.organization_id',platformOrgId());
  if(staff)query=query.eq('organization_staff_id',staff);
  if(status)query=query.eq('status',status);
  if(from)query=query.gte('date',from);
