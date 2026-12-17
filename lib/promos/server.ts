@@ -13,19 +13,42 @@ export function promoDatabase(env: Record<string, unknown>) {
 }
 export async function publishedPromoPlans(request: Request): Promise<PromoPlan[]> {
   const plans: PromoPlan[] = [], seen = new Set<string>();
-  let cursor: string | null = null;
-  for (let page = 0; page < 100; page++) {
-    const url = new URL('/api/admin/subscriptions/published', request.url);
-    if (cursor) url.searchParams.set('cursor', cursor);
-    const response = await forwardSubscriptionRequest(new Request(url, { headers: request.headers }), 'published');
-    if (!response.ok) throw new Error('Published plans are unavailable');
-    const result = publishedCatalogSchema.parse(await response.json());
-    plans.push(...eligiblePlans(result.plans));
-    if (!result.nextCursor) return plans;
-    if (seen.has(result.nextCursor)) throw new Error('Invalid catalog pagination');
-    seen.add(result.nextCursor); cursor = result.nextCursor;
+  let stage = 'subscription_forwarding';
+  let page = 0;
+  try {
+    let cursor: string | null = null;
+    for (; page < 100; page++) {
+      stage = 'subscription_forwarding';
+      const url = new URL('/api/admin/subscriptions/published', request.url);
+      if (cursor) url.searchParams.set('cursor', cursor);
+      const response = await forwardSubscriptionRequest(new Request(url, { headers: request.headers }), 'published');
+      if (!response.ok) {
+        console.error('promo_catalog_upstream_failure', { stage, page, upstreamStatus: response.status });
+        throw new Error('Published plans are unavailable');
+      }
+      stage = 'catalog_response';
+      const body = await response.json();
+      stage = 'catalog_validation';
+      const parsed = publishedCatalogSchema.safeParse(body);
+      if (!parsed.success) {
+        console.error('promo_catalog_validation_failure', { page,
+          issues: parsed.error.issues.slice(0, 10).map(issue => ({ code: issue.code, path: issue.path })) });
+        throw new Error('Published catalog validation failed');
+      }
+      const result = parsed.data;
+      stage = 'eligible_plans';
+      plans.push(...eligiblePlans(result.plans));
+      if (!result.nextCursor) return plans;
+      stage = 'catalog_pagination';
+      if (seen.has(result.nextCursor)) throw new Error('Invalid catalog pagination');
+      seen.add(result.nextCursor); cursor = result.nextCursor;
+    }
+    stage = 'catalog_page_budget';
+    throw new Error('Catalog exceeds page budget');
+  } catch (error) {
+    console.error('promo_catalog_failure', { stage, page });
+    throw error;
   }
-  throw new Error('Catalog exceeds page budget');
 }
 export const promoHeaders = { 'Cache-Control': 'private, no-store' };
 export const promoResponse = (body: unknown, status = 200) => Response.json(body, { status, headers: promoHeaders });
