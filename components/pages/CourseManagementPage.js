@@ -2,7 +2,8 @@
 
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
-import { GraduationCap, Plus, Download, FileUp, ChevronDown, FileSpreadsheet, BookOpen } from 'lucide-react'
+import { GraduationCap, Plus, Download, FileUp, ChevronDown, FileSpreadsheet, BookOpen, Award } from 'lucide-react'
+import Link from 'next/link'
 
 import { useState, useEffect, useRef } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -22,6 +23,8 @@ import { BulkResourceUpdateModal } from './course-management/BulkResourceUpdateM
 import { BulkCourseUploadModal } from './course-management/BulkCourseUploadModal'
 import { DeleteConfirmationDialog } from './course-management/DeleteConfirmationDialog'
 import { CourseDetailsDialog } from './course-management/CourseDetailsDialog'
+import { CourseCertificateDialog } from './course-management/CourseCertificateDialog'
+import { BulkCertificateDialog } from './course-management/BulkCertificateDialog'
 
 import { useDebounce } from '@/hooks/use-debounce'
 
@@ -66,6 +69,8 @@ export default function CourseManagementPage() {
     // Edit/Delete/View state
     const [editingCourse, setEditingCourse] = useState(null)
     const [deletingCourse, setDeletingCourse] = useState(null)
+    const [certificateCourse, setCertificateCourse] = useState(null)
+    const [showBulkCertificate, setShowBulkCertificate] = useState(false)
     const [viewingCourse, setViewingCourse] = useState(null)
     const [detailsOpen, setDetailsOpen] = useState(false)
 
@@ -423,6 +428,7 @@ export default function CourseManagementPage() {
                 isSelecting={selectingAll}
                 totalCourses={totalCourses}
                 onSelectAll={handleSelectAll}
+                onSetCertificate={() => setShowBulkCertificate(true)}
             />
 
             {/* Page Header */}
@@ -442,7 +448,13 @@ export default function CourseManagementPage() {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" asChild>
+                        <Link href="/course-management/certificates">
+                            <Award className="h-4 w-4 mr-2" />
+                            Default Certificates
+                        </Link>
+                    </Button>
                     <Button
                         variant="outline"
                         onClick={handleExportCSV}
@@ -548,6 +560,7 @@ export default function CourseManagementPage() {
                 selectedCourses={selectedCourses}
                 onSelectCourse={handleSelectCourse}
                 onEdit={handleEdit}
+                onCertificate={setCertificateCourse}
                 onDelete={(course) => setDeletingCourse(course)}
                 onViewDetails={handleViewDetails}
                 hasMore={hasMore}
@@ -573,6 +586,19 @@ export default function CourseManagementPage() {
                 open={!!deletingCourse}
                 onOpenChange={() => setDeletingCourse(null)}
                 onConfirm={handleDelete}
+            />
+
+            <CourseCertificateDialog
+                course={certificateCourse}
+                open={!!certificateCourse}
+                onOpenChange={() => setCertificateCourse(null)}
+            />
+
+            <BulkCertificateDialog
+                courseIds={Array.from(selectedCourses)}
+                open={showBulkCertificate}
+                onOpenChange={setShowBulkCertificate}
+                onSaved={() => setSelectedCourses(new Set())}
             />
 
             <BulkResourceUpdateModal
