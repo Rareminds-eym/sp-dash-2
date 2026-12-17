@@ -27,7 +27,7 @@ const CourseSchema = z.object({
     approval_status: z.enum(['pending', 'approved', 'rejected']).optional(),
     skill_type: z.preprocess(value => value === '' ? null : value, z.enum(["technical","soft"]).nullable().optional()),
     classification: z.preprocess(value => value === '' ? null : value, z.enum(["middle_school","high_school","higher_secondary","college","arts_and_science","biotechnology_research","clinical_diagnostic","digital_health_ai","engineering","entrepreneurship","management","medical_device_equipment","regulatory_compliance","teacher"]).nullable().optional()),
-    plan_type: z.preprocess(value => value === '' ? null : value, z.enum(["freemium","basic","professional","premium"]).nullable().optional()),
+    requires_paid_plan: z.boolean().optional(),
     course_type: z.enum(['course', 'webinar']).optional(),
     target_outcomes: z.array(z.string()).optional().default([]),
     skillsCovered: z.array(z.string()).optional().default([]),
@@ -89,7 +89,7 @@ export async function GET(request) {
             .from('courses')
             .select(`
                 course_id, title, code, description, thumbnail, status, approval_status, 
-                duration, university, category, credits, course_type, skill_type, classification, plan_type, target_outcomes, skills_mapped, educator_id,
+                duration, university, category, credits, course_type, skill_type, classification, requires_paid_plan, target_outcomes, skills_mapped, educator_id,
                 created_at, updated_at,
                 course_skills (skill_name),
                 users (
@@ -207,7 +207,7 @@ export async function GET(request) {
             return {
                 skill_type: c.skill_type,
                 classification: c.classification,
-                plan_type: c.plan_type,
+                requires_paid_plan: c.requires_paid_plan,
                 id: c.course_id,
                 course_id: c.course_id,
                 name: c.title,
@@ -360,7 +360,7 @@ export async function POST(request) {
             university: body.university,
             skill_type: body.skill_type,
             classification: body.classification,
-            plan_type: body.plan_type,
+            requires_paid_plan: body.requires_paid_plan,
             course_type: body.course_type,
             status: body.status,
             approval_status: body.approval_status,
@@ -458,7 +458,7 @@ export async function POST(request) {
                     school_id,
                     skill_type: validationResult.data.skill_type,
                     classification: validationResult.data.classification,
-                    plan_type: validationResult.data.plan_type,
+                    requires_paid_plan: validationResult.data.requires_paid_plan,
                     course_type: validationResult.data.course_type,
                     // Only admins may activate or approve content.
                     status,
@@ -600,7 +600,7 @@ export async function POST(request) {
         const mapped = {
             skill_type: courseRow.skill_type,
             classification: courseRow.classification,
-            plan_type: courseRow.plan_type,
+            requires_paid_plan: courseRow.requires_paid_plan,
             course_type: courseRow.course_type,
             id: courseRow.course_id,
             name: courseRow.title,

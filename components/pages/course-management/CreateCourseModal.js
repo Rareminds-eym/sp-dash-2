@@ -42,13 +42,14 @@ const COURSE_SETTING_FIELDS = [
     'biotechnology_research', 'clinical_diagnostic', 'digital_health_ai', 'engineering',
     'entrepreneurship', 'management', 'medical_device_equipment', 'regulatory_compliance', 'teacher',
   ] },
-  { key: 'plan_type', label: 'Required access plan', options: ['freemium', 'basic', 'professional', 'premium'] },
+  { key: 'requires_paid_plan', label: 'Requires paid plan', boolean: true },
   { key: 'course_type', label: 'Course type', options: ['course', 'webinar'] },
 ];
 
 function courseSettingLabel(value) {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (!value) return 'Not specified';
-  const labels = { soft: 'Soft skills', technical: 'Technical skills', freemium: 'Freemium', digital_health_ai: 'Digital Health & AI' };
+  const labels = { soft: 'Soft skills', technical: 'Technical skills', digital_health_ai: 'Digital Health & AI' };
   return labels[value] || value.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
@@ -89,7 +90,7 @@ export function CreateCourseModal({
   const [importUrl, setImportUrl] = useState('')
   
   const [courseData, setCourseData] = useState({
-    category: '', skill_type: 'soft', classification: '', plan_type: '', course_type: 'course',
+    category: '', skill_type: 'soft', classification: '', requires_paid_plan: false, course_type: 'course',
     title: '', code: '', description: '', duration: '', durationUnit: 'weeks', thumbnail: '',
     status: 'Active', credits: '',
     skillsCovered: [], targetOutcomes: [''], modules: []
@@ -167,7 +168,7 @@ export function CreateCourseModal({
         category: editingCourse.category ?? '',
         skill_type: editingCourse.skill_type ?? '',
         classification: editingCourse.classification ?? '',
-        plan_type: editingCourse.plan_type ?? '',
+        requires_paid_plan: editingCourse.requires_paid_plan === true,
         course_type: editingCourse.course_type || 'course',
         title: editingCourse.name || '',
         code: editingCourse.course_code || '',
@@ -210,7 +211,7 @@ export function CreateCourseModal({
     setImportPlatform('')
     setImportUrl('')
     setCourseData({
-      category: '', skill_type: 'soft', classification: '', plan_type: '', course_type: 'course',
+      category: '', skill_type: 'soft', classification: '', requires_paid_plan: false, course_type: 'course',
       title: '', code: '', description: '', duration: '', durationUnit: 'weeks', thumbnail: '',
       status: 'Active', credits: '',
       skillsCovered: [], targetOutcomes: [''], modules: []
@@ -641,7 +642,15 @@ export function CreateCourseModal({
         {COURSE_SETTING_FIELDS.map(field => (
           <div key={field.key} className="space-y-1.5 min-w-0">
             <Label htmlFor={`course-${field.key}`} className="text-sm">{field.label}</Label>
-            {field.options ? (
+            {field.boolean ? (
+              <Select value={courseData[field.key] ? 'yes' : 'no'} onValueChange={next => setCourseData(previous => ({ ...previous, [field.key]: next === 'yes' }))}>
+                <SelectTrigger id={`course-${field.key}`} className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="no">No</SelectItem>
+                  <SelectItem value="yes">Yes</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : field.options ? (
               <Select value={courseData[field.key] || '__none'} onValueChange={next => setCourseData(previous => ({ ...previous, [field.key]: next === '__none' ? '' : next }))}>
                 <SelectTrigger id={`course-${field.key}`} className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -1070,7 +1079,7 @@ export function CreateCourseModal({
             {COURSE_SETTING_FIELDS.filter(field => !['course_type', 'university', 'approval_status'].includes(field.key)).map(field => (
               <div key={field.key} className="min-w-0">
                 <dt className="text-xs text-gray-500">{field.label}</dt>
-                <dd className="mt-1 break-words text-gray-900 dark:text-white">{field.options ? courseSettingLabel(courseData[field.key]) : (courseData[field.key] || 'Not specified')}</dd>
+                <dd className="mt-1 break-words text-gray-900 dark:text-white">{field.options || field.boolean ? courseSettingLabel(courseData[field.key]) : (courseData[field.key] || 'Not specified')}</dd>
               </div>
             ))}
           </dl>
