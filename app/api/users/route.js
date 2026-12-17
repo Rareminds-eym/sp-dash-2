@@ -188,6 +188,11 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
+    let platformOrg;
+    try { platformOrg = platformOrgId(); }
+    catch {
+      return NextResponse.json({ success: false, error: 'Platform organization is not configured' }, { status: 503 });
+    }
     const { createSSOServiceClient } = await import('@/lib/sso-service-client');
     const sso = await createSSOServiceClient();
 
@@ -197,7 +202,7 @@ export async function POST(request) {
         email,
         password: crypto.randomUUID(),
         role,
-        org_id: platformOrgId(),
+        org_id: platformOrg,
         user_metadata: { firstName, lastName, role: 'admin' },
       });
     } catch (createError) {
