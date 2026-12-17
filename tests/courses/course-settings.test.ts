@@ -75,6 +75,6 @@ describe('course settings management', () => {
     it('prevents non-admin creators from activating or approving their content', async () => {
         f.auth.mockResolvedValue({ user: { id: null, role: 'educator' }, error: null });
         expect((await POST(request('POST', { ...body, status: 'Active', approval_status: 'approved' }))).status).toBe(201);
-        expect(query.insert.mock.calls[0][0][0]).toMatchObject({ status: 'Draft', approval_status: 'pending' });
+        expect(query.insert.mock.calls[0][0][0]).toMatchObject({ status: 'Draft', approval_status: 'pending', requires_paid_plan: false });
     });
 });

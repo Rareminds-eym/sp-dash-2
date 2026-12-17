@@ -10,6 +10,8 @@ const logger = new Logger('EducatorSubscriptionsAPI');
 
 // Query parameters the SSO Worker RPC understands.
 const FORWARDED_PARAMS = ['page', 'limit', 'search', 'planType', 'status', 'startDate', 'endDate', 'export'];
+const PLAN_TYPES = ['free', 'paid'];
+const STATUSES = ['active', 'pending', 'paused', 'grace_period', 'cancelled', 'expired'];
 
 // SkillPassport reads are paged/chunked to stay under PostgREST's ~1000 row cap and URL limits.
 const SP_PAGE_SIZE = 1000;
@@ -130,6 +132,14 @@ export async function GET(request) {
     const event = searchParams.get('event');
     if (event && event !== EDUCATOR_EVENT_100K) {
       return NextResponse.json({ error: 'Invalid educator event filter' }, { status: 400 });
+    }
+    const planType = searchParams.get('planType');
+    if (planType && !PLAN_TYPES.includes(planType)) {
+      return NextResponse.json({ error: 'Invalid plan filter' }, { status: 400 });
+    }
+    const status = searchParams.get('status');
+    if (status && !STATUSES.includes(status)) {
+      return NextResponse.json({ error: 'Invalid status filter' }, { status: 400 });
     }
     const rpcParams = new URLSearchParams();
     for (const key of FORWARDED_PARAMS) {

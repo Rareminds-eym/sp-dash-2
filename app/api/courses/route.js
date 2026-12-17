@@ -458,9 +458,9 @@ export async function POST(request) {
                     school_id,
                     skill_type: validationResult.data.skill_type,
                     classification: validationResult.data.classification,
-                    requires_paid_plan: validationResult.data.requires_paid_plan,
+                    // Only admins may gate content behind a paid plan, activate or approve it.
+                    requires_paid_plan: isAdmin ? (validationResult.data.requires_paid_plan ?? false) : false,
                     course_type: validationResult.data.course_type,
-                    // Only admins may activate or approve content.
                     status,
                     approval_status
                 }
