@@ -10,7 +10,10 @@ vi.mock('next/link', () => ({ default: ({ href, children }) => <a href={href}>{c
 vi.mock('@/components/ui/page-loader', () => ({ PageLoader: ({ message }) => <p role="status">{message}</p> }));
 // jsdom cannot draw images, so the WebP conversion is replaced by a ready-made result.
 vi.mock('@/lib/certificates/webp', () => ({
-    toWebp: async (file) => new Blob([`webp:${file.name}`], { type: 'image/webp' }),
+    toWebp: async (file) => {
+        if (file.name.startsWith('too-big')) throw new Error(`"${file.name}" is larger than 20 MB. Please use a smaller image.`);
+        return new Blob([`webp:${file.name}`], { type: 'image/webp' });
+    },
     toDataUrl: async () => 'data:image/webp;base64,AAAA',
 }));
 import CertificateDesignsPage from '@/components/pages/CertificateDesignsPage';
@@ -195,6 +198,15 @@ describe('upload certificate design', () => {
         expect(images.map((image) => image.name)).toEqual(['logo.png']); // the unused image is left out
         expect(await images[0].text()).toBe('webp:logo.png');
         expect(onUploaded).toHaveBeenCalled();
+    });
+
+    it('adds the images that work and names only the one that failed', async () => {
+        await open();
+        await pick('design-html', [html('<div class="background"><img src="logo.png">{{learner_name}}</div>')]);
+        await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' }), new File(['png'], 'too-big.png', { type: 'image/png' })]);
+        expect(problems()).toEqual([]); // logo.png was added even though too-big.png failed
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: '"too-big.png" is larger than 20 MB. Please use a smaller image.' }));
+        expect(document.body.textContent).not.toContain('too-big.png (not used)');
     });
 
     it('keeps the HTML file chosen last when an earlier one finishes reading later', async () => {

@@ -62,17 +62,21 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded }) {
     const addImages = async (files) => {
         setConverting(true)
         setServerProblems([])
-        try {
-            const added = await Promise.all(files.map(async (file) => {
+        // One image at a time, so large pictures are not all held in memory together. An image that fails is
+        // reported and the others are still added.
+        const added = []
+        const failed = []
+        for (const file of files) {
+            try {
                 const blob = await toWebp(file)
-                return [file.name, { blob, dataUrl: await toDataUrl(blob), previewId: crypto.randomUUID() }]
-            }))
-            setImages((current) => new Map([...current, ...added])) // a file with the same name replaces the old one
-        } catch (error) {
-            toast({ title: 'Error', description: error.message, variant: 'destructive' })
-        } finally {
-            setConverting(false)
+                added.push([file.name, { blob, dataUrl: await toDataUrl(blob), previewId: crypto.randomUUID() }])
+            } catch (error) {
+                failed.push(error.message)
+            }
         }
+        setImages((current) => new Map([...current, ...added])) // a file with the same name replaces the old one
+        if (failed.length) toast({ title: 'Error', description: failed.join(' '), variant: 'destructive' })
+        setConverting(false)
     }
 
     const removeImage = (fileName) => setImages((current) => {
