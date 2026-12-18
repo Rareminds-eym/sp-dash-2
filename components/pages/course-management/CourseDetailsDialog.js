@@ -22,13 +22,14 @@ const COURSE_SETTING_FIELDS = [
   { key: 'approval_status', label: 'Content approval' },
   { key: 'skill_type', label: 'Skill type' },
   { key: 'classification', label: 'Course classification' },
-  { key: 'plan_type', label: 'Required access plan' },
+  { key: 'requires_paid_plan', label: 'Requires paid plan' },
   { key: 'course_type', label: 'Course type' },
 ];
 
 function courseSettingLabel(value) {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (!value) return 'Not specified';
-  const labels = { soft: 'Soft skills', technical: 'Technical skills', freemium: 'Freemium', digital_health_ai: 'Digital Health & AI' };
+  const labels = { soft: 'Soft skills', technical: 'Technical skills', digital_health_ai: 'Digital Health & AI' };
   return labels[value] || value.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 

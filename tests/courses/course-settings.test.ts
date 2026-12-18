@@ -6,7 +6,7 @@ vi.mock('@/lib/services/auditService', () => ({ logAudit: f.audit }));
 import { POST } from '@/app/api/courses/route';
 import { GET, PUT } from '@/app/api/courses/[id]/route';
 
-const settings = { category: 'Teacher Training', university: 'Example University', skill_type: 'technical', classification: 'teacher', plan_type: 'professional', course_type: 'webinar' };
+const settings = { category: 'Teacher Training', university: 'Example University', skill_type: 'technical', classification: 'teacher', requires_paid_plan: true, course_type: 'webinar' };
 const body = { title: 'Teaching with AI', code: 'AI-1', description: 'Teacher course', duration: '6 hours', ...settings };
 let query: any;
 beforeEach(() => {
@@ -52,18 +52,13 @@ describe('course settings management', () => {
         for (const key of Object.keys(settings)) expect(serialized).not.toHaveProperty(key);
     });
     it('allows explicitly clearing optional settings', async () => {
-        expect((await PUT(request('PUT', { ...body, category: '', university: '', classification: '', plan_type: '' }), context)).status).toBe(200);
-        expect(f.rpc.mock.calls[0][1].p_fields).toMatchObject({ category: null, university: null, classification: null, plan_type: null });
+        expect((await PUT(request('PUT', { ...body, category: '', university: '', classification: '' }), context)).status).toBe(200);
+        expect(f.rpc.mock.calls[0][1].p_fields).toMatchObject({ category: null, university: null, classification: null });
     });
-    it.each(['skill_type', 'classification', 'plan_type', 'course_type', 'status', 'approval_status'])('rejects invalid %s before saving', async key => {
+    it.each(['skill_type', 'classification', 'requires_paid_plan', 'course_type', 'status', 'approval_status'])('rejects invalid %s before saving', async key => {
         expect((await POST(request('POST', { ...body, [key]: 'invalid-value' }))).status).toBe(400);
         expect((await PUT(request('PUT', { ...body, [key]: 'invalid-value' }), context)).status).toBe(400);
         expect(query.insert).not.toHaveBeenCalled(); expect(query.update).not.toHaveBeenCalled(); expect(f.rpc).not.toHaveBeenCalled();
-    });
-    it('loads null legacy values without substituting a paid plan', async () => {
-        query.single.mockResolvedValue({ data: { ...body, course_id: 'course', plan_type: null, classification: null }, error: null });
-        const response = await GET(new Request('http://localhost:3000/api/courses/course'), context);
-        expect((await response.json()).data).toMatchObject({ plan_type: null, classification: null });
     });
     it('saves activation and approval with other edited fields', async () => {
         query.single.mockResolvedValue({ data: { ...body, course_id: 'course', status: 'Active', approval_status: 'approved', category: 'New category' }, error: null });
@@ -80,6 +75,6 @@ describe('course settings management', () => {
     it('prevents non-admin creators from activating or approving their content', async () => {
         f.auth.mockResolvedValue({ user: { id: null, role: 'educator' }, error: null });
         expect((await POST(request('POST', { ...body, status: 'Active', approval_status: 'approved' }))).status).toBe(201);
-        expect(query.insert.mock.calls[0][0][0]).toMatchObject({ status: 'Draft', approval_status: 'pending' });
+        expect(query.insert.mock.calls[0][0][0]).toMatchObject({ status: 'Draft', approval_status: 'pending', requires_paid_plan: false });
     });
 });
