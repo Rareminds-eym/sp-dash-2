@@ -93,7 +93,7 @@ binding = "SKILLPASSPORT_ASSETS"
 bucket_name = "skill-echosystem"
 
 [env.dev]
-name = "sp-dash-2"
+name = "sp-dash-2-dev"
 compatibility_date = "2026-09-24"
 workers_dev = true
 preview_urls = true
@@ -116,7 +116,7 @@ entrypoint = "SsoWorker"
 
 [[env.dev.services]]
 binding = "WORKER_SELF_REFERENCE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 
 [[env.dev.queues.producers]]
 binding = "MAINTENANCE_EVENTS_QUEUE"
@@ -179,7 +179,7 @@ entrypoint = "SsoWorker"
 
 [[env.dev.previews.services]]
 binding = "WORKER_SELF_REFERENCE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 
 [[env.dev.previews.queues.producers]]
 binding = "MAINTENANCE_EVENTS_QUEUE"
@@ -451,12 +451,12 @@ entrypoint = "JobIndexService"
 
 [[env.dev.services]]
 binding = "JOB_INDEX_SERVICE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 entrypoint = "JobIndexService"
 
 [[env.dev.previews.services]]
 binding = "JOB_INDEX_SERVICE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 entrypoint = "JobIndexService"
 
 [[env.qa.services]]
