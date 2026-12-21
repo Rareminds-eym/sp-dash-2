@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { Loader2, BookOpen, MoreVertical, Eye, Edit, Trash2 } from 'lucide-react'
+import { Loader2, BookOpen, MoreVertical, Eye, Edit, Award, Trash2 } from 'lucide-react'
 import { CourseCard } from './CourseCard'
 import {
     Table,
@@ -25,6 +25,7 @@ export function CourseList({
     selectedCourses,
     onSelectCourse,
     onEdit,
+    onCertificate,
     onDelete,
     onViewDetails,
     hasMore,
@@ -83,6 +84,7 @@ export function CourseList({
                             selected={selectedCourses.has(course.id)}
                             onSelect={() => onSelectCourse(course.id)}
                             onEdit={() => onEdit(course)}
+                            onCertificate={() => onCertificate(course)}
                             onDelete={() => onDelete(course)}
                             onViewDetails={() => onViewDetails(course)}
                             getStatusBadge={getStatusBadge}
@@ -150,6 +152,10 @@ export function CourseList({
                                                 <DropdownMenuItem onClick={() => onEdit(course)}>
                                                     <Edit className="h-4 w-4 mr-2" />
                                                     Edit Course
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem onClick={() => onCertificate(course)}>
+                                                    <Award className="h-4 w-4 mr-2" />
+                                                    Certificate
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem

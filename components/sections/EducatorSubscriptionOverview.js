@@ -11,11 +11,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getEventLabel } from '@/lib/educator-events'
 
-// Plan filter options. The API groups every educator's current plan into one of these.
+// Plan filter options: the current plan's published purchase mode (free, or paid/contact sales).
 const plans = [
-  { value: 'freemium', label: 'Freemium' },
-  { value: 'premium', label: 'Premium' },
-  { value: 'other', label: 'Other Plans' },
+  { value: 'free', label: 'Free' },
+  { value: 'paid', label: 'Paid' },
 ]
 // Every status a subscription can have (subscriptions_status_check in the SSO database).
 const statusOptions = ['active', 'pending', 'paused', 'grace_period', 'cancelled', 'expired']

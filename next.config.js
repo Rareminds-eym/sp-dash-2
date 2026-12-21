@@ -104,7 +104,7 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { 
             key: "Content-Security-Policy", 
-            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in${supabaseOrigin ? ` ${supabaseOrigin}` : ''}; connect-src ${connectSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline';`
+            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in${supabaseOrigin ? ` ${supabaseOrigin}` : ''}; connect-src ${connectSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`
           },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

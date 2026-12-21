@@ -11,6 +11,9 @@ keep_names = false
 
 [vars]
 ENVIRONMENT = "production"
+SKILLPASSPORT_API_URL = "https://skillpassport.rareminds.in"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte.rareminds.in"
 NEXT_PUBLIC_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
 SKILLPASSPORT_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
@@ -90,13 +93,16 @@ binding = "SKILLPASSPORT_ASSETS"
 bucket_name = "skill-echosystem"
 
 [env.dev]
-name = "sp-dash-2"
+name = "sp-dash-2-dev"
 compatibility_date = "2026-09-24"
 workers_dev = true
 preview_urls = true
 
 [env.dev.vars]
 ENVIRONMENT = "development"
+SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
 NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
@@ -110,7 +116,7 @@ entrypoint = "SsoWorker"
 
 [[env.dev.services]]
 binding = "WORKER_SELF_REFERENCE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 
 [[env.dev.queues.producers]]
 binding = "MAINTENANCE_EVENTS_QUEUE"
@@ -158,6 +164,9 @@ bucket_name = "skill-echosystem-dev"
 # Queue consumers stay on the persistent dev Worker.
 [env.dev.previews.vars]
 ENVIRONMENT = "preview"
+SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
 SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
@@ -170,7 +179,7 @@ entrypoint = "SsoWorker"
 
 [[env.dev.previews.services]]
 binding = "WORKER_SELF_REFERENCE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 
 [[env.dev.previews.queues.producers]]
 binding = "MAINTENANCE_EVENTS_QUEUE"
@@ -219,6 +228,9 @@ preview_urls = false
 
 [env.qa.vars]
 ENVIRONMENT = "qa"
+SKILLPASSPORT_API_URL = "https://skillpassport-qa.pages.dev"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-qa.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
 NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
@@ -439,12 +451,12 @@ entrypoint = "JobIndexService"
 
 [[env.dev.services]]
 binding = "JOB_INDEX_SERVICE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 entrypoint = "JobIndexService"
 
 [[env.dev.previews.services]]
 binding = "JOB_INDEX_SERVICE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 entrypoint = "JobIndexService"
 
 [[env.qa.services]]

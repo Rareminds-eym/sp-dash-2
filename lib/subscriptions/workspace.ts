@@ -130,7 +130,16 @@ export const publishedCatalogSchema = z.object({ schemaVersion: z.literal(1), ac
     prices: z.array(z.object({ id: reference, currency: text, minorUnit: z.number().int().min(0), amountMinor: z.number().int().min(0),
       intervalUnit: z.enum(['month', 'year']), intervalCount: z.number().int().min(1), quantityBasis: z.enum(['subscription', 'seat']), audiences: z.array(text) }).strict()),
     features: z.array(z.record(z.unknown())),
-    presentation: z.object({ priceLabel: z.enum(['exact', 'starting_at']), taxInclusive: z.boolean(), badge: text.nullable(), copy: publishedCopy.nullable() }).strict(),
+    presentation: z.object({ priceLabel: z.enum(['exact', 'starting_at']), taxInclusive: z.boolean(), badge: text.nullable(), copy: publishedCopy.nullable(),
+      salesStartingPrice: z.object({ currency: z.string().regex(/^[A-Z]{3}$/), minorUnit: z.number().int().min(0).max(20),
+        amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), intervalUnit: z.enum(['month', 'year']) }).strict().optional(),
+      courseLtePreview: z.enum(['preview_only', 'sample_listing']).optional(),
+      assessmentQuotaPeriod: z.enum(['billing_period', 'subscription']).optional(),
+      addOnFeatureKeys: z.array(z.enum(['institution_recruiter_access', 'lms_api_integration', 'course_lte_assignments']))
+        .min(1).max(3).refine(keys => new Set(keys).size === keys.length).optional(),
+      featureDisclosures: z.array(z.object({ featureKey: z.string().min(1), description: z.string().trim().min(1).max(200) }).strict())
+        .min(1).refine(items => new Set(items.map(item => item.featureKey)).size === items.length).optional(),
+    }).strict(),
   }).strict()), nextCursor: reference.nullable() }).strict();
 export type PublishedCatalog = z.infer<typeof publishedCatalogSchema>;
 /** The same display rules as the customer card: "From" for starting-at prices and the owner tax label. */

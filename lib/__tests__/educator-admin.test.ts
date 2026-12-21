@@ -5,7 +5,10 @@ vi.mock('../jwt-utils', () => ({ verifyJWT: mocks.verify }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: async () => ({ env: {
   SSO: { getUserById: mocks.identity, getUserMemberships: mocks.memberships },
 } }) }));
-import { PLATFORM_ORG_ID, requireEducatorAdmin } from '../educator-admin';
+import { requireEducatorAdmin } from '../educator-admin';
+import { platformOrgId } from '../platform-org';
+
+const PLATFORM_ORG_ID = platformOrgId();
 describe('platform educator administration', () => {
   afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {

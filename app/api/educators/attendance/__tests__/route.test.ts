@@ -1,6 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const m=vi.hoisted(()=>({auth:vi.fn(),from:vi.fn()}));
-vi.mock('@/lib/educator-admin',()=>({requireEducatorAdmin:m.auth,PLATFORM_ORG_ID:'platform'}));
+vi.mock('@/lib/educator-admin',()=>({requireEducatorAdmin:m.auth}));
 vi.mock('@/lib/supabase-admin',()=>({supabaseAdmin:{from:m.from}}));
 import {GET} from '../route';
 let chain:any;
@@ -8,7 +8,7 @@ beforeEach(()=>{vi.resetAllMocks();chain={};for(const key of ['select','eq','gte
 it('scopes the recorded register to platform educators and paginates',async()=>{
  const response=await GET(new Request('http://localhost/api/educators/attendance?page=2&status=present&from=2026-10-01&to=2026-10-16'));
  expect(response.status).toBe(200);expect(m.from).toHaveBeenCalledWith('organization_staff_attendence');
- expect(chain.eq).toHaveBeenCalledWith('staff.organization_id','platform');expect(chain.eq).toHaveBeenCalledWith('status','present');
+ expect(chain.eq).toHaveBeenCalledWith('staff.organization_id',process.env.PLATFORM_ORG_ID);expect(chain.eq).toHaveBeenCalledWith('status','present');
  expect(chain.gte).toHaveBeenCalledWith('date','2026-10-01');expect(chain.lte).toHaveBeenCalledWith('date','2026-10-16');expect(chain.range).toHaveBeenCalledWith(25,49);
  expect((await response.json()).data).toMatchObject({total:26,page:2,pageSize:25});
 });

@@ -12,7 +12,7 @@ import {
 import { GraduationCap, MoreVertical, Eye, Edit, Trash2, Clock, Award, BookOpen, User, Calendar } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-export function CourseCard({ course, selected, onSelect, onEdit, onDelete, onViewDetails }) {
+export function CourseCard({ course, selected, onSelect, onEdit, onCertificate, onDelete, onViewDetails }) {
     const [imageError, setImageError] = useState(false)
     const [menuOpen, setMenuOpen] = useState(false)
     useEffect(() => setImageError(false), [course.id, course.thumbnail_url])
@@ -87,6 +87,16 @@ export function CourseCard({ course, selected, onSelect, onEdit, onDelete, onVie
                         >
                             <Edit className="h-4 w-4 mr-2" />
                             Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                onCertificate()
+                            }}
+                            className="cursor-pointer"
+                        >
+                            <Award className="h-4 w-4 mr-2" />
+                            Certificate
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem 
