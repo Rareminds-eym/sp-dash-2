@@ -8,7 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { editCertificateTemplate, renameCertificateTemplate, uploadCertificateTemplate } from '@/lib/certificates/course-certificate-api'
-import { designImageUrl, imageFiles, linkedImageProblem, linkImages, PLACEHOLDERS, sizeProblem, templateProblems } from '@/lib/certificates/template-safety'
+import {
+    backgroundSize, DESIGN_INSTRUCTIONS, designImageUrl, imageFiles, linkedImageProblem, linkImages, PLACEHOLDER_HELP, sizeProblem, templateProblems,
+} from '@/lib/certificates/template-safety'
 import { toDataUrl, toWebp } from '@/lib/certificates/webp'
 import { CertificatePreview } from './CourseCertificateDialog'
 
@@ -52,6 +54,8 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
         () => (template && sizeValid ? sizeProblem(html?.text ?? template.html_template, Number(width), Number(height)) : null),
         [template, html, width, height, sizeValid],
     )
+    // The one size the design can have, offered as a button when the entered size is different.
+    const designSize = useMemo(() => (mismatch ? backgroundSize(html?.text ?? template.html_template) : null), [mismatch, html, template])
     const designProblems = [...(design?.problems ?? []), mismatch].filter(Boolean)
     const designChanged = !template || Boolean(html) || images.size > 0 || Number(width) !== template.width || Number(height) !== template.height
     const nameChanged = !template || name.trim() !== template.name
@@ -138,6 +142,21 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
         setSize(event.target.value)
     }
 
+    const applyDesignSize = () => {
+        setServerProblems([])
+        setWidth(String(designSize.width))
+        setHeight(String(designSize.height))
+    }
+
+    const copyInstructions = async () => {
+        try {
+            await navigator.clipboard.writeText(DESIGN_INSTRUCTIONS)
+            toast({ title: 'Copied', description: 'Paste it into your AI tool, then describe the certificate you want.' })
+        } catch {
+            toast({ title: 'Error', description: 'Could not copy. Please try again.', variant: 'destructive' })
+        }
+    }
+
     const problems = [...designProblems, ...serverProblems.filter((problem) => !designProblems.includes(problem))]
     let problemsTitle = 'Fix these before uploading:'
     let submitLabel = uploading ? 'Uploading...' : 'Upload as draft'
@@ -216,7 +235,16 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
                         </div>
                         <details className="text-xs text-muted-foreground">
                             <summary className="cursor-pointer">Placeholders you can use</summary>
-                            <p className="pt-1">{PLACEHOLDERS.filter((known) => known !== 'base_url').map((known) => `{{${known}}}`).join(', ')}</p>
+                            <dl className="space-y-2 pt-2">
+                                {Object.entries(PLACEHOLDER_HELP).map(([placeholder, help]) => (
+                                    <div key={placeholder}>
+                                        <dt><code className="text-foreground">{`{{${placeholder}}}`}</code></dt>
+                                        <dd>{help}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <p className="pt-3">Making the design with AI, or asking a designer? Copy the full rules and send them along.</p>
+                            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={copyInstructions}>Copy instructions</Button>
                         </details>
                     </div>
 
@@ -228,6 +256,11 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
                                 <ul className="list-disc space-y-1 pl-5 pt-2">
                                     {problems.map((problem) => <li key={problem}>{problem}</li>)}
                                 </ul>
+                                {designSize && (
+                                    <Button type="button" variant="outline" size="sm" className="mt-3" onClick={applyDesignSize} disabled={uploading}>
+                                        Use {designSize.width} × {designSize.height}
+                                    </Button>
+                                )}
                             </div>
                         ) : design && sizeValid ? (
                             <>

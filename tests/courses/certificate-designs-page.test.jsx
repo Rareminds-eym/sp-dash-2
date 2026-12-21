@@ -310,7 +310,7 @@ describe('edit a draft design', () => {
     it('shows the saved values, asks for the matching size, previews it and saves', async () => {
         await open();
         expect(['design-name', 'design-width', 'design-height'].map((id) => document.getElementById(id).value)).toEqual(['Gold Seal', '1123', '794']);
-        expect(problems()).toEqual([expect.stringContaining('Enter 1200 × 800')]);
+        expect(problems()).toEqual([expect.stringContaining('This design is 1200 × 800 px')]);
         expect(document.getElementById('design-images')).not.toBeNull();
         expect(button('Save').disabled).toBe(true);
         await type('design-width', '1200');
@@ -326,6 +326,26 @@ describe('edit a draft design', () => {
         expect(Object.fromEntries(options.body.entries())).toEqual({ name: 'Gold Seal', width: '1200', height: '800', updatedAt: DRAFT.updated_at });
         expect(fetch).toHaveBeenCalledTimes(3); // the list reloads
         expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("fills in the design's own size with one click", async () => {
+        await open();
+        await click(button('Use 1200 × 800'));
+        expect(['design-width', 'design-height'].map((id) => document.getElementById(id).value)).toEqual(['1200', '800']);
+        expect(problems()).toEqual([]);
+        expect(button('Save').disabled).toBe(false);
+    });
+
+    it('explains the placeholders and copies the instructions, or says so when it cannot', async () => {
+        const writeText = vi.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error('blocked'));
+        vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+        await open();
+        expect(document.querySelector('dl').textContent).toContain('{{issue_date}}The day the certificate is created.');
+        await click(button('Copy instructions'));
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining('{{completion_date}} - Only for webinars: the day the webinar was completed.'));
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Copied' }));
+        await click(button('Copy instructions'));
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Error' }));
     });
 
     it('replaces the HTML and its images', async () => {

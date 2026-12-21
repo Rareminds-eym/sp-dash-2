@@ -282,7 +282,7 @@ describe('edit a draft', () => {
     });
 
     it.each([
-        ['a size that does not match the saved HTML', { width: '1123', height: '794' }, 'but the .background element in the HTML is 1200 × 800 px'],
+        ['a size that does not match the saved HTML', { width: '1123', height: '794' }, 'This design is 1200 × 800 px'],
         ['a size that does not match the new HTML', { html: sized('x', 'width:500px;height:400px') }, 'is 500 × 400 px'],
         ['new HTML without a fixed size', { html: sized('x', 'width:100%') }, 'needs one fixed width and height'],
         ['unsafe new HTML', { html: sized('<script>x</script>') }, 'The <script> tag is not allowed.'],
