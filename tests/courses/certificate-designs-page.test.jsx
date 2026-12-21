@@ -132,6 +132,8 @@ describe('certificate designs page', () => {
         const frame = document.querySelector('iframe');
         expect(frame.getAttribute('srcdoc')).toBe('<div class="background">Blue</div>');
         expect(frame.getAttribute('sandbox')).toBe('');
+        // As wide as the screen height allows, so a tall certificate is shown whole.
+        expect(frame.parentElement.parentElement.style.maxWidth).toMatch(/95vh - 9rem/);
     });
 
     it('shows an empty state, and an error with Retry', async () => {
@@ -309,7 +311,7 @@ describe('edit a draft design', () => {
         await open();
         expect(['design-name', 'design-width', 'design-height'].map((id) => document.getElementById(id).value)).toEqual(['Gold Seal', '1123', '794']);
         expect(problems()).toEqual([expect.stringContaining('Enter 1200 × 800')]);
-        expect(document.getElementById('design-images')).toBeNull();
+        expect(document.getElementById('design-images')).not.toBeNull();
         expect(button('Save').disabled).toBe(true);
         await type('design-width', '1200');
         expect(button('Save').disabled).toBe(true);
@@ -330,13 +332,32 @@ describe('edit a draft design', () => {
         await open();
         const html = '<div class="background" style="width:1123px;height:794px"><img src="logo.png"></div>';
         await pick('design-html', [new File([html], 'design.html')]);
-        expect(document.body.textContent).toContain("Add this file's images again.");
         expect(problems()).toEqual(['The image "logo.png" was not uploaded. Add a file with this name.']);
         await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' })]);
         await click(button('Save'));
         const { body } = fetch.mock.calls[1][1];
         expect(body.get('html')).toBe(html);
         expect(body.getAll('images').map((image) => image.name)).toEqual(['logo.png']);
+    });
+
+    it('takes the images before the HTML file, and does not save images on their own', async () => {
+        await open({ ...DRAFT, width: 1200, height: 800 });
+        await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' })]);
+        expect(problems()).toEqual(['Choose the HTML file that uses these images too.']);
+        await type('design-name', 'Gold 2027');
+        expect(button('Save').disabled).toBe(true);
+        await pick('design-html', [new File(['<div class="background" style="width:1200px;height:800px"><img src="logo.png"></div>'], 'design.html')]);
+        expect(problems()).toEqual([]);
+        await click(button('Save'));
+        expect(fetch.mock.calls[1][1].body.getAll('images').map((image) => image.name)).toEqual(['logo.png']);
+    });
+
+    it('goes back to the saved design when images added on their own are removed', async () => {
+        await open({ ...DRAFT, width: 1200, height: 800 });
+        await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' })]);
+        await click(document.querySelector('[aria-label="Remove logo.png"]'));
+        expect(problems()).toEqual([]);
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toContain('Saved');
     });
 
     it('renames a draft whose size never matched, without touching the design', async () => {

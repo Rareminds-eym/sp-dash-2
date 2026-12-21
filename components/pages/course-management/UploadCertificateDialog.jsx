@@ -34,7 +34,11 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
 
     // The design as it will be saved, with stand-in image ids; the preview swaps them for the pictures themselves.
     const design = useMemo(() => {
-        if (!html) return template && { problems: [], unused: [], preview: template.html_template }
+        if (!html) {
+            // The saved HTML no longer knows its images by file name, so new images need their HTML file as well.
+            const problems = images.size ? ['Choose the HTML file that uses these images too.'] : []
+            return template && { problems, unused: [], preview: template.html_template }
+        }
         const linked = linkImages(html.text, new Map([...images].map(([fileName, image]) => [fileName, image.previewId])))
         const used = imageFiles(html.text)
         let preview = linked
@@ -49,7 +53,7 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
         [template, html, width, height, sizeValid],
     )
     const designProblems = [...(design?.problems ?? []), mismatch].filter(Boolean)
-    const designChanged = !template || Boolean(html) || Number(width) !== template.width || Number(height) !== template.height
+    const designChanged = !template || Boolean(html) || images.size > 0 || Number(width) !== template.width || Number(height) !== template.height
     const nameChanged = !template || name.trim() !== template.name
     // An older draft whose size never matched can still be renamed.
     const canUpload = name.trim() && design && sizeValid && !converting && !uploading
@@ -138,7 +142,7 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
     let problemsTitle = 'Fix these before uploading:'
     let submitLabel = uploading ? 'Uploading...' : 'Upload as draft'
     if (template) {
-        problemsTitle = 'To change the size or HTML, fix these first:'
+        problemsTitle = 'To change the size, HTML or images, fix these first:'
         submitLabel = uploading ? 'Saving...' : 'Save'
     }
 
@@ -181,33 +185,35 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
                             <Input id="design-html" type="file" accept=".html,.htm,text/html" disabled={uploading}
                                 onChange={(event) => chooseHtml(event.target.files?.[0])} />
                         </div>
-                        {(!template || html) && (
-                            <div className="space-y-1">
-                                <Label htmlFor="design-images">Images (PNG, JPG, WebP or SVG, up to 2 MB each)</Label>
-                                {template && <p className="text-xs text-muted-foreground">Add this file&apos;s images again.</p>}
-                                <Input id="design-images" type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                                    disabled={uploading || converting}
-                                    onChange={(event) => { addImages([...event.target.files]); event.target.value = '' }} />
-                                {converting && (
-                                    <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-                                        <Loader2 className="h-3 w-3 animate-spin" /> Preparing images...
-                                    </p>
-                                )}
-                                {images.size > 0 && (
-                                    <ul className="flex flex-wrap gap-2 pt-1">
-                                        {[...images.keys()].map((fileName) => (
-                                            <li key={fileName} className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs">
-                                                {fileName}{design?.unused.includes(fileName) ? ' (not used)' : ''}
-                                                <button type="button" onClick={() => removeImage(fileName)} disabled={uploading}
-                                                    aria-label={`Remove ${fileName}`} className="rounded text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2">
-                                                    <X className="h-3 w-3" />
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </div>
-                        )}
+                        <div className="space-y-1">
+                            <Label htmlFor="design-images">Images (PNG, JPG, WebP or SVG, up to 2 MB each)</Label>
+                            {template && (
+                                <p className="text-xs text-muted-foreground">
+                                    To change an image, choose the HTML file above and add all of its images again.
+                                </p>
+                            )}
+                            <Input id="design-images" type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                disabled={uploading || converting}
+                                onChange={(event) => { addImages([...event.target.files]); event.target.value = '' }} />
+                            {converting && (
+                                <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                                    <Loader2 className="h-3 w-3 animate-spin" /> Preparing images...
+                                </p>
+                            )}
+                            {images.size > 0 && (
+                                <ul className="flex flex-wrap gap-2 pt-1">
+                                    {[...images.keys()].map((fileName) => (
+                                        <li key={fileName} className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs">
+                                            {fileName}{design?.unused.includes(fileName) ? ' (not used)' : ''}
+                                            <button type="button" onClick={() => removeImage(fileName)} disabled={uploading}
+                                                aria-label={`Remove ${fileName}`} className="rounded text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2">
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
                         <details className="text-xs text-muted-foreground">
                             <summary className="cursor-pointer">Placeholders you can use</summary>
                             <p className="pt-1">{PLACEHOLDERS.filter((known) => known !== 'base_url').map((known) => `{{${known}}}`).join(', ')}</p>

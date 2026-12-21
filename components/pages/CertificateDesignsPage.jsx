@@ -206,12 +206,17 @@ export default function CertificateDesignsPage() {
             {usage && <CertificateUsageDialog template={usage.template} blocked={usage.blocked} onClose={() => setUsage(null)} />}
 
             <Dialog open={Boolean(previewing)} onOpenChange={(open) => { if (!open) setPreviewing(null) }}>
-                <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+                <DialogContent className="max-h-[95vh] max-w-4xl overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{previewing?.name}</DialogTitle>
                         <DialogDescription>Shown with sample details.</DialogDescription>
                     </DialogHeader>
-                    {previewing && <CertificatePreview key={previewing.id} template={previewing} course={SAMPLE_COURSE} />}
+                    {previewing && (
+                        // The whole certificate fits on the screen: 9rem is the popup's own heading and padding.
+                        <div className="mx-auto w-full" style={{ maxWidth: `calc((95vh - 9rem) * ${previewing.width / previewing.height})` }}>
+                            <CertificatePreview key={previewing.id} template={previewing} course={SAMPLE_COURSE} />
+                        </div>
+                    )}
                 </DialogContent>
             </Dialog>
 
