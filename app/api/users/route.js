@@ -1,6 +1,7 @@
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
 import { handleError } from '@/lib/middleware/errorHandler';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { platformOrgId } from '@/lib/platform-org';
 import { NextResponse } from 'next/server';
 
 
@@ -187,9 +188,13 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
+    let platformOrg;
+    try { platformOrg = platformOrgId(); }
+    catch {
+      return NextResponse.json({ success: false, error: 'Platform organization is not configured' }, { status: 503 });
+    }
     const { createSSOServiceClient } = await import('@/lib/sso-service-client');
     const sso = await createSSOServiceClient();
-    const PLATFORM_ORG_ID = '00000000-0000-0000-0000-000000000001';
 
     let created;
     try {
@@ -197,7 +202,7 @@ export async function POST(request) {
         email,
         password: crypto.randomUUID(),
         role,
-        org_id: PLATFORM_ORG_ID,
+        org_id: platformOrg,
         user_metadata: { firstName, lastName, role: 'admin' },
       });
     } catch (createError) {
