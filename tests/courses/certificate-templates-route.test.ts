@@ -5,7 +5,7 @@ vi.mock('@/lib/middleware/sso-auth', () => ({ authenticateSSORequest: f.auth }))
 vi.mock('@/lib/services/auditService', () => ({ logAudit: f.audit }));
 vi.mock('@/lib/services/course-assets-r2', () => ({ getSharedAssetsBucket: async () => ({ put: f.put, delete: f.remove }) }));
 import { GET, POST } from '@/app/api/certificates/templates/route';
-import { DELETE, GET as GET_ONE, PATCH } from '@/app/api/certificates/templates/[id]/route';
+import { DELETE, GET as GET_ONE, PATCH, PUT } from '@/app/api/certificates/templates/[id]/route';
 
 const DESIGN = 'b0000000-0000-4000-8000-000000000001';
 const ADMIN = 'c0000000-0000-4000-8000-000000000001';
@@ -50,6 +50,15 @@ const upload = (fields: Record<string, string>, images: File[] = []) => {
 };
 
 describe('certificate designs list', () => {
+    it('returns when each design last changed, and hides database details when loading fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        results.certificate_templates = { data: null, error: { message: 'secret detail' } };
+        const response = await GET(new Request('http://localhost/api'));
+        expect(called('certificate_templates', 'select')[0].args[0]).toContain('updated_at');
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ error: 'Something went wrong. Please try again.' });
+    });
+
     it('returns every design that is not deleted, with how many settings of existing courses and defaults use it', async () => {
         results.certificate_templates = { data: [{ id: DESIGN, name: 'Gold' }, { id: 'other', name: 'Blue' }], error: null };
         // Per design: the defaults count, then the count of rules whose course is not deleted.
@@ -209,6 +218,135 @@ describe('publish and rename', () => {
     });
 });
 
+const OPENED = '2026-12-21T06:00:00.123456+00:00';
+const OLD_IMAGE = '7f3a9c1e-2b4d-4c6e-8f00-123456789abc';
+const sized = (inside: string, size = 'width:1200px;height:800px') => `<div class="background" style="${size}">${inside}</div>`;
+const OLD_HTML = sized(`<img src="{{base_url}}/api/storage/certificate-design-image?id=${OLD_IMAGE}">`);
+const draft = (changes = {}) => ({
+    data: { id: DESIGN, name: 'Gold', status: 'draft', html_template: OLD_HTML, labels: {}, width: 1123, height: 794, updated_at: OPENED, ...changes }, error: null,
+});
+const edit = (fields: Record<string, string> = {}, images: File[] = [], id = DESIGN) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ name: 'Gold', width: '1200', height: '800', updatedAt: OPENED, ...fields })) form.append(key, value);
+    for (const image of images) form.append('images', image);
+    return PUT(new Request('http://localhost/api', { method: 'PUT', body: form }), { params: Promise.resolve({ id }) });
+};
+const DONE = { data: [{ id: DESIGN }], error: null };
+
+describe('edit a draft', () => {
+    const NEW_HTML = sized('<img src="logo.png">');
+    const storesNothing = () => {
+        expect(called('certificate_templates', 'update')).toHaveLength(0);
+        expect(f.put).not.toHaveBeenCalled();
+        expect(f.remove).not.toHaveBeenCalled();
+    };
+
+    it('changes only the name and size, only while it is the draft the admin opened, and records it', async () => {
+        results.certificate_templates = [draft(), DONE];
+        expect((await edit({ name: ' Gold 2027 ' })).status).toBe(200);
+        expect(called('certificate_templates', 'update')[0].args).toEqual([{ name: 'Gold 2027', width: 1200, height: 800 }]);
+        expect(called('certificate_templates', 'eq').slice(-3).map((call) => call.args)).toEqual([['id', DESIGN], ['status', 'draft'], ['updated_at', OPENED]]);
+        expect(f.put).not.toHaveBeenCalled();
+        expect(f.remove).not.toHaveBeenCalled();
+        expect(f.audit).toHaveBeenCalledWith(ADMIN, 'edit_certificate_template', 'Gold 2027', {
+            templateId: DESIGN, from: { name: 'Gold', width: 1123, height: 794 }, to: { name: 'Gold 2027', width: 1200, height: 800 }, htmlReplaced: false,
+        });
+    });
+
+    it('replaces the HTML and images, removing the old images only after the design is saved', async () => {
+        results.certificate_templates = [draft(), DONE];
+        f.remove.mockImplementation(async () => { expect(called('certificate_templates', 'update')).toHaveLength(1); });
+        expect((await edit({ html: NEW_HTML }, [webp('logo.png')])).status).toBe(200);
+        const id = f.put.mock.calls[0][0].match(/^certificate-designs\/(.+)\.webp$/)[1];
+        expect(called('certificate_templates', 'update')[0].args[0].html_template).toBe(sized(`<img src="{{base_url}}/api/storage/certificate-design-image?id=${id}">`));
+        expect(f.remove.mock.calls).toEqual([[`certificate-designs/${OLD_IMAGE}.webp`]]);
+        expect(f.audit.mock.calls[0][3].htmlReplaced).toBe(true);
+    });
+
+    it.each([
+        ['too small', { width: '99' }], ['too large', { height: '8001' }], ['decimals', { width: '10.5' }], ['text', { width: 'wide' }],
+        ['no name', { name: ' ' }], ['an unknown field', { status: 'published' }], ['no opened version', { updatedAt: '' }],
+    ])('refuses %s', async (_name, fields) => {
+        const response = await edit(fields as Record<string, string>);
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toBe('Please give the design a name and a size between 100 and 8000 pixels.');
+        expect(f.from).not.toHaveBeenCalled();
+    });
+
+    it('refuses a bad id, and images without new HTML', async () => {
+        expect((await edit({}, [], 'gold')).status).toBe(400);
+        const response = await edit({}, [webp('logo.png')]);
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toBe('Images can only be added with a new HTML file.');
+        expect(f.from).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['a size that does not match the saved HTML', { width: '1123', height: '794' }, 'but the .background element in the HTML is 1200 × 800 px'],
+        ['a size that does not match the new HTML', { html: sized('x', 'width:500px;height:400px') }, 'is 500 × 400 px'],
+        ['new HTML without a fixed size', { html: sized('x', 'width:100%') }, 'needs one fixed width and height'],
+        ['unsafe new HTML', { html: sized('<script>x</script>') }, 'The <script> tag is not allowed.'],
+        ['new HTML naming a saved image', { html: OLD_HTML }, 'Use the image file names'],
+        ['new HTML with a missing image', { html: NEW_HTML }, 'The image "logo.png" was not uploaded'],
+    ])('refuses %s', async (_name, fields, problem) => {
+        results.certificate_templates = draft();
+        const response = await edit(fields as Record<string, string>);
+        expect(response.status).toBe(400);
+        const body = await response.json();
+        expect(body.error).toBe('This design cannot be saved yet.');
+        expect(body.problems.join(' ')).toContain(problem);
+        storesNothing();
+    });
+
+    it('refuses a file that is not really an image', async () => {
+        results.certificate_templates = draft();
+        const response = await edit({ html: NEW_HTML }, [new File(['<svg onload=x>'], 'logo.png')]);
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toContain('could not be read');
+        storesNothing();
+    });
+
+    it.each([
+        ['published', draft({ status: 'published' }), 409, 'Published designs cannot be changed. Upload a new design instead.'],
+        ['changed since it was opened', draft({ updated_at: '2026-12-21T07:00:00+00:00' }), 409, 'This design was just changed by someone else. Please refresh.'],
+        ['deleted', { data: null, error: null }, 404, 'Design not found'],
+    ])('refuses a design that is %s', async (_name, saved, status, error) => {
+        results.certificate_templates = saved;
+        const response = await edit();
+        expect(response.status).toBe(status);
+        expect((await response.json()).error).toBe(error);
+        storesNothing();
+    });
+
+    it.each([
+        ['someone else saves first', { data: [], error: null }, 409],
+        ['the database fails', { data: null, error: { message: 'secret detail' } }, 500],
+    ])('removes the new images and keeps the old ones when %s', async (_name, result, status) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        results.certificate_templates = [draft(), result];
+        const response = await edit({ html: NEW_HTML }, [webp('logo.png')]);
+        expect(response.status).toBe(status);
+        expect(await response.text()).not.toContain('secret');
+        expect(f.remove.mock.calls).toEqual([[f.put.mock.calls[0][0]]]);
+        expect(f.audit).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing when an image cannot be stored', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        results.certificate_templates = draft();
+        f.put.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('secret detail'));
+        const response = await edit({ html: sized('<img src="a.png"><img src="b.png">') }, [webp('a.png'), webp('b.png')]);
+        expect(response.status).toBe(500);
+        expect(f.remove.mock.calls).toEqual([[f.put.mock.calls[0][0]]]);
+        expect(called('certificate_templates', 'update')).toHaveLength(0);
+    });
+
+    it('answers 401 when not logged in', async () => {
+        f.auth.mockResolvedValue({ user: null, error: new Response(null, { status: 401 }) });
+        expect((await edit()).status).toBe(401);
+    });
+});
+
 describe('delete', () => {
     const IMAGE = '7f3a9c1e-2b4d-4c6e-8f00-123456789abc';
     const uploaded = GOOD_HTML.replace('logo.png', `{{base_url}}/api/storage/certificate-design-image?id=${IMAGE}`);
@@ -265,6 +403,7 @@ it('lets only admins in', async () => {
     expect((await one(GET_ONE)).status).toBe(403);
     expect((await one(PATCH, { status: 'published' })).status).toBe(403);
     expect((await one(DELETE)).status).toBe(403);
+    expect((await edit()).status).toBe(403);
     expect(f.auth).toHaveBeenCalledWith(expect.anything(), ['super_admin', 'admin', 'rm_admin']);
     expect(f.from).not.toHaveBeenCalled();
     expect(f.put).not.toHaveBeenCalled();
