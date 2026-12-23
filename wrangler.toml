@@ -372,12 +372,11 @@ dead_letter_queue = "zoho-recruit-approved-qa-dlq"
 # with ZOHO_TOKEN_ENCRYPTION_ACTIVE_KEY_ID. Keep old keys while tokens depend on them.
 # Discovery also requires:
 #   wrangler secret put ZOHO_DISCOVERY_DB_TOKEN --env qa
-#   wrangler secret put SUPABASE_PUBLISHABLE_KEY --env qa (server-only sb_publishable_ key)
 # ZOHO_DISCOVERY_DB_TOKEN is a signed, expiring zoho_discovery role JWT.
 # Replace --env qa with --env dev for development; omit it for production.
 # OAuth callbacks and processing switches are code-owned in lib/zoho/config.js.
-# Discovery sends SUPABASE_PUBLISHABLE_KEY as the gateway API key and the reader JWT
-# for its role; it never uses the host secret key. Rotate the reader JWT
+# Discovery passes the gateway with SUPABASE_SECRET_KEY, but every request is forced to
+# carry the reader JWT, so it runs as zoho_discovery and never as service_role. Rotate the reader JWT
 # before expiry; readiness fails closed with less than a minute remaining.
 # Existing SkillPassport database secrets remain in the trusted host for admin/ledger operations.
 # No ZOHO_DISCOVERY / ZOHO_APPROVED_EXECUTOR service bindings or new Worker services.

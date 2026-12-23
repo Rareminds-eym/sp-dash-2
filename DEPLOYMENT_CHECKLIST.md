@@ -55,7 +55,6 @@ SSO_WORKER_URL=https://sso-api.dark-mode-d021.workers.dev
 ```bash
 wrangler secret put LTE_INTERNAL_SECRET
 wrangler secret put SUPABASE_SECRET_KEY --env production
-wrangler secret put SUPABASE_PUBLISHABLE_KEY --env production   # Zoho discovery gateway key only
 ```
 
 ### KV Namespaces

@@ -77,7 +77,6 @@ These are existing infrastructure settings reused by Zoho, not new Zoho switches
 | `ENVIRONMENT` | Existing platform deployment identity; selects a code-owned profile |
 | `SUPABASE_URL` | SkillPassport application database URL (server-only) |
 | `SUPABASE_SECRET_KEY` | SkillPassport application database secret key (`sb_secret_`, server-only) |
-| `SUPABASE_PUBLISHABLE_KEY` | Server-only `sb_publishable_` gateway key for the restricted reader; authorization uses the separate reader token |
 | `SSO_WORKER_URL` | Dashboard HTTP JWKS fallback when the normal SSO RPC binding is unavailable |
 | `SKILLPASSPORT_SYNC_URL` | Existing auth-sync consumer destination origin |
 | `SYNC_API_SECRET` | Existing auth-sync consumer transport credential |
