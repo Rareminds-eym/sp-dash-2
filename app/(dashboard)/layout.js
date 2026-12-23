@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
+  Award,
   BarChart3,
   BookOpen,
   Brain,
@@ -39,6 +40,7 @@ import {
   GraduationCap,
   Handshake,
   History,
+  Image as ImageIcon,
   IndianRupee,
   LayoutDashboard,
   LogOut,
@@ -67,7 +69,15 @@ const initialNavigation = [
   { name: 'LTE Course Upload', icon: Upload, href: '/lte-course-upload' },
   { name: 'Admin Management', icon: Shield, href: '/users' },
   { name: 'Course Management', icon: GraduationCap, href: '/course-management' },
-  { name: 'Verification Center', icon: FileText, href: '/passports' },
+  {
+    name: 'Verification Center',
+    icon: FileText,
+    href: '/passports',
+    subItems: [
+      { name: 'Passports', href: '/passports?tab=passports', icon: Award },
+      { name: 'Gallery Publications', href: '/passports?tab=gallery-publications', icon: ImageIcon },
+    ]
+  },
   { name: 'Recruiter Management', icon: Briefcase, href: '/recruiters' },
   { name: 'Educator Management', icon: GraduationCap, href: '/educators' },
   {
@@ -392,11 +402,10 @@ export default function DashboardLayout({ children }) {
         if (parentItem && expandedNav?.href !== parentItem.href) {
           setExpandedNav(parentItem)
         }
-      } else if (pathname === '/approvals') {
-        // If we're on the main approvals page, expand the Approval Center menu
-        const approvalCenterItem = navigation.find(item => item.name === 'Approval Center')
-        if (approvalCenterItem && expandedNav?.href !== approvalCenterItem.href) {
-          setExpandedNav(approvalCenterItem)
+      } else if (pathname === '/approvals' || pathname === '/passports') {
+        const parentItem = navigation.find(item => item.href === pathname && item.subItems)
+        if (parentItem && expandedNav?.href !== parentItem.href) {
+          setExpandedNav(parentItem)
         }
       }
     }
@@ -777,8 +786,8 @@ export default function DashboardLayout({ children }) {
 
                             if (currentTab === targetTab) {
                               isActive = true
-                            } else if (!currentTab && targetTab === 'universities') {
-                              // Default to universities tab if no tab specified
+                            } else if (!currentTab && (targetTab === 'universities' || targetTab === 'passports')) {
+                              // Default tab when no ?tab= query param is specified
                               isActive = true
                             }
                           }

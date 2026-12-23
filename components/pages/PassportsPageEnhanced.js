@@ -22,19 +22,30 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import GalleryPublicationsTab from '@/components/pages/GalleryPublicationsTab'
 import { useToast } from '@/hooks/use-toast'
 import {
   Award,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Image as ImageIcon,
   RefreshCw,
   Search,
   XCircle
 } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
 export default function PassportsPageEnhanced({ currentUser }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const activeTab = searchParams.get('tab') === 'gallery-publications' ? 'gallery-publications' : 'passports'
+
+  const handleTabChange = (nextTab) => {
+    router.replace(`/passports?tab=${nextTab}`, { scroll: false })
+  }
   const [passports, setPassports] = useState([])
   const [loading, setLoading] = useState(true)
   const [actionDialog, setActionDialog] = useState({ open: false, passport: null, action: null })
@@ -279,7 +290,24 @@ export default function PassportsPageEnhanced({ currentUser }) {
 
   return (
     <div className="space-y-6">
+      {/* Verification Center Tab Switcher */}
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="passports" className="gap-2">
+            <Award className="h-4 w-4" />
+            Passports
+          </TabsTrigger>
+          <TabsTrigger value="gallery-publications" className="gap-2">
+            <ImageIcon className="h-4 w-4" />
+            Gallery Publications
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
+      {activeTab === 'gallery-publications' ? (
+        <GalleryPublicationsTab currentUser={currentUser} />
+      ) : (
+      <>
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card className="neu-card">
@@ -604,6 +632,8 @@ export default function PassportsPageEnhanced({ currentUser }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </>
+      )}
     </div>
   )
 }
