@@ -119,16 +119,27 @@ export async function GET(request) {
     };
 
     const rangeHeader = request.headers.get('range');
+    const totalSize = object.size;
+    
     if (!rangeHeader) {
+      // No range request: return full body
       return new NextResponse(object.body, { status: 200, headers: baseHeaders });
+    }
+
+    // Cancel the initial full-object body immediately before attempting ranged fetch
+    if (object.body?.cancel) {
+      object.body.cancel().catch(() => {});
     }
 
     // Per RFC 7233: invalid Range headers should be ignored and 200 returned
     // Only attempt range handling if we have a valid size
-    const totalSize = object.size;
     if (!totalSize) {
-      // Size unknown: cannot support ranges, return full file
-      return new NextResponse(object.body, { status: 200, headers: baseHeaders });
+      // Size unknown: cannot support ranges, fetch full file and return it
+      const full = await activeBucket.get(key);
+      if (!full?.body) {
+        return NextResponse.json({ success: false, error: 'Failed to fetch asset' }, { status: 500 });
+      }
+      return new NextResponse(full.body, { status: 200, headers: baseHeaders });
     }
 
     // Parse range with known size
@@ -136,13 +147,19 @@ export async function GET(request) {
     
     // Invalid range: ignore header per RFC 7233 and return full file
     if (!range || range.start >= totalSize || range.end < range.start) {
-      return new NextResponse(object.body, { status: 200, headers: baseHeaders });
+      const full = await activeBucket.get(key);
+      if (!full?.body) {
+        return NextResponse.json({ success: false, error: 'Failed to fetch asset' }, { status: 500 });
+      }
+      return new NextResponse(full.body, { status: 200, headers: baseHeaders });
     }
 
     // Clamp end to file bounds
     range.end = Math.min(range.end, totalSize - 1);
 
     const length = range.end - range.start + 1;
+    // Cap buffering to prevent DoS with large ranges
+    const maxBufferSize = 50 * 1024 * 1024; // 50MB
     let body;
     
     try {
@@ -150,18 +167,23 @@ export async function GET(request) {
       const ranged = await activeBucket.get(key, { range: { offset: range.start, length } });
       if (ranged?.body) {
         body = ranged.body;
+      } else if (length <= maxBufferSize) {
+        // Fallback: buffer only the requested range if it fits within cap
+        const full = await activeBucket.get(key);
+        if (full?.body) {
+          const bytes = await streamToBytes(full.body);
+          body = bytes.slice(range.start, range.end + 1);
+        } else {
+          return NextResponse.json({ success: false, error: 'Failed to fetch asset' }, { status: 500 });
+        }
       } else {
-        // Fallback: buffer only the requested range
-        const full = await streamToBytes(object.body);
-        body = full.slice(range.start, range.end + 1);
+        return NextResponse.json(
+          { success: false, error: 'Range request too large' },
+          { status: 416 }
+        );
       }
     } catch {
-      // On error: buffer only the requested range, cancel unused stream
-      const full = await streamToBytes(object.body);
-      if (object.body?.cancel) {
-        object.body.cancel().catch(() => {});
-      }
-      body = full.slice(range.start, range.end + 1);
+      return NextResponse.json({ success: false, error: 'Failed to fetch asset range' }, { status: 500 });
     }
 
     return new NextResponse(body, {

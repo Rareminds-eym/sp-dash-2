@@ -74,9 +74,20 @@ export async function GET(request) {
 
     // Apply search filter on gallery_publications table fields BEFORE pagination
     if (search) {
+      // Escape PostgREST filter delimiters and LIKE wildcards to prevent injection
+      const escapedSearch = search
+        .replace(/\\/g, '\\\\')  // Backslash first (used for escaping)
+        .replace(/%/g, '\\%')    // LIKE wildcard
+        .replace(/_/g, '\\_')    // LIKE wildcard
+        .replace(/,/g, '\\,')    // PostgREST delimiter
+        .replace(/\(/g, '\\(')   // PostgREST delimiter
+        .replace(/\)/g, '\\)')   // PostgREST delimiter
+        .replace(/"/g, '\\"')    // PostgREST delimiter
+        .replace(/\./g, '\\.');  // PostgREST delimiter
+      
       listQuery = listQuery.or(
-        `gallery_description.ilike.%${search}%,` +
-        `gallery_rejection_reason.ilike.%${search}%`
+        `gallery_description.ilike.%${escapedSearch}%,` +
+        `gallery_rejection_reason.ilike.%${escapedSearch}%`
       );
     }
 
@@ -130,8 +141,8 @@ export async function GET(request) {
     let projectsData, certsData, learnersData, usersData;
     try {
       [projectsData, certsData, learnersData, usersData] = await Promise.all([
-        fetchInChunks('projects', 'id', projectIds, 'id, title, approval_authority, approved_at, approved_by'),
-        fetchInChunks('certificates', 'id', certIds, 'id, title, approved_at, approved_by'),
+        fetchInChunks('projects', 'id', projectIds, 'id, title, approval_authority, approved_at, approved_by, description, tech_stack'),
+        fetchInChunks('certificates', 'id', certIds, 'id, title, approved_at, approved_by, issuer, document_url, link'),
         fetchInChunks('learners', 'user_id', userIds, 'user_id, name, email, school_id, college_id, university_college_id, universityId'),
         fetchInChunks('users', 'id', userIds, 'id, email'),
       ]);

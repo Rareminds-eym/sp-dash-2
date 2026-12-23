@@ -192,8 +192,15 @@ export default function GalleryPublicationsTab({ currentUser }) {
         setItems(data.items || [])
         if (data.stats) setStats(data.stats)
         if (data.pagination) {
+          // If page is empty but total > 0, step back to previous page
+          let nextPage = pagination.page
+          if (data.items?.length === 0 && (data.pagination.total || 0) > 0 && pagination.page > 1) {
+            nextPage = Math.max(1, pagination.page - 1)
+          }
+          
           setPagination((prev) => ({
             ...prev,
+            page: nextPage,
             total: data.pagination.total || 0,
             totalPages: data.pagination.totalPages || 0,
           }))
@@ -279,40 +286,8 @@ export default function GalleryPublicationsTab({ currentUser }) {
       setApproveConfirmOpen(false)
       setSelectedItem(null)
       
-      // After action, refetch and check if current page is now empty
-      // If page > 1 and no items, step back to page 1
-      setLoading(true)
-      const params = new URLSearchParams({
-        page: pagination.page.toString(),
-        limit: pagination.limit.toString(),
-        status: filters.status,
-        type: filters.type,
-        sortOrder: filters.sortOrder,
-      })
-      if (debouncedSearch) params.append('search', debouncedSearch)
-      
-      const refetchResponse = await fetch(`/api/gallery-publications?${params}`, {
-        cache: 'no-store',
-      })
-      const refetchData = await refetchResponse.json()
-      setLoading(false)
-      
-      if (refetchData.success) {
-        setItems(refetchData.items || [])
-        if (refetchData.stats) setStats(refetchData.stats)
-        if (refetchData.pagination) {
-          const newPagination = {
-            ...pagination,
-            total: refetchData.pagination.total || 0,
-            totalPages: refetchData.pagination.totalPages || 0,
-          }
-          // If current page is empty but total > 0 and we're on page > 1, step back
-          if (refetchData.items?.length === 0 && newPagination.total > 0 && pagination.page > 1) {
-            newPagination.page = Math.max(1, pagination.page - 1)
-          }
-          setPagination(newPagination)
-        }
-      }
+      // Refetch the list; if page becomes empty and total > 0, fetchItems will step back
+      fetchItems()
     } catch (error) {
       toast({
         title: 'Error',
@@ -360,40 +335,8 @@ export default function GalleryPublicationsTab({ currentUser }) {
       setRejectionReason('')
       setSelectedItem(null)
       
-      // After action, refetch and check if current page is now empty
-      // If page > 1 and no items, step back to page 1
-      setLoading(true)
-      const params = new URLSearchParams({
-        page: pagination.page.toString(),
-        limit: pagination.limit.toString(),
-        status: filters.status,
-        type: filters.type,
-        sortOrder: filters.sortOrder,
-      })
-      if (debouncedSearch) params.append('search', debouncedSearch)
-      
-      const refetchResponse = await fetch(`/api/gallery-publications?${params}`, {
-        cache: 'no-store',
-      })
-      const refetchData = await refetchResponse.json()
-      setLoading(false)
-      
-      if (refetchData.success) {
-        setItems(refetchData.items || [])
-        if (refetchData.stats) setStats(refetchData.stats)
-        if (refetchData.pagination) {
-          const newPagination = {
-            ...pagination,
-            total: refetchData.pagination.total || 0,
-            totalPages: refetchData.pagination.totalPages || 0,
-          }
-          // If current page is empty but total > 0 and we're on page > 1, step back
-          if (refetchData.items?.length === 0 && newPagination.total > 0 && pagination.page > 1) {
-            newPagination.page = Math.max(1, pagination.page - 1)
-          }
-          setPagination(newPagination)
-        }
-      }
+      // Refetch the list; if page becomes empty and total > 0, fetchItems will step back
+      fetchItems()
     } catch (error) {
       toast({
         title: 'Error',
@@ -458,7 +401,7 @@ export default function GalleryPublicationsTab({ currentUser }) {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search by title, learner name, email, or institution..."
+                  placeholder="Search by description or rejection reason..."
                   value={filters.search}
                   onChange={handleSearchChange}
                   className="pl-10"

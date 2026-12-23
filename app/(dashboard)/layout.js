@@ -418,9 +418,12 @@ export default function DashboardLayout({ children }) {
           setExpandedNav(parentItem)
           lastAutoExpandedRef.current = currentRouteId
         }
+      } else {
+        // Clear the ref when on a path with no sub-nav
+        lastAutoExpandedRef.current = null
       }
     }
-  }, [pathname, currentUrl])
+  }, [pathname, currentUrl, expandedNav])
 
   // Fallback effect to ensure counts are fetched when navigating to approvals
   useEffect(() => {
