@@ -21,7 +21,7 @@ import { UploadCertificateDialog } from '@/components/pages/course-management/Up
 
 const design = (id, name, status, usedBy = 0) => ({ id, name, status, usedBy, width: 100, height: 70, labels: {}, html_template: `<div class="background">${name}</div>` });
 const templates = [design('d1', 'Gold Seal', 'draft'), design('d2', 'Blue', 'published', 3)];
-const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body });
+const reply = (body, ok = true, status = ok ? 200 : 500) => Promise.resolve({ ok, status, json: async () => body });
 
 // Browsers have Blob.text(); jsdom does not.
 Blob.prototype.text ??= function text() {
@@ -132,6 +132,8 @@ describe('certificate designs page', () => {
         const frame = document.querySelector('iframe');
         expect(frame.getAttribute('srcdoc')).toBe('<div class="background">Blue</div>');
         expect(frame.getAttribute('sandbox')).toBe('');
+        // As wide as the screen height allows, so a tall certificate is shown whole.
+        expect(frame.parentElement.parentElement.style.maxWidth).toMatch(/95vh - 9rem/);
     });
 
     it('shows an empty state, and an error with Retry', async () => {
@@ -279,5 +281,148 @@ describe('upload certificate design', () => {
         await click(button('Upload as draft'));
         expect(problems()).toEqual(['Server found a problem.']);
         expect(onUploaded).not.toHaveBeenCalled();
+    });
+});
+
+describe('edit a draft design', () => {
+    const DRAFT = {
+        ...design('d1', 'Gold Seal', 'draft'), width: 1123, height: 794, updated_at: '2026-12-21T06:00:00+00:00',
+        html_template: '<div class="background" style="width:1200px;height:800px">Saved</div>',
+    };
+    const type = (id, value) => act(async () => {
+        const input = document.getElementById(id);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const pick = (id, files) => act(async () => {
+        const input = document.getElementById(id);
+        Object.defineProperty(input, 'files', { value: files, configurable: true });
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+    });
+    const problems = () => [...document.querySelectorAll('[role="alert"] li')].map((item) => item.textContent);
+    const open = async (saved = DRAFT, answer = () => reply({ success: true })) => {
+        vi.stubGlobal('fetch', vi.fn((_url, options) => (options?.method ? answer() : reply({ data: { templates: [saved] } }))));
+        await render(<CertificateDesignsPage />);
+        await click(document.querySelector('[aria-label="Edit Gold Seal"]'));
+    };
+
+    it('shows the saved values, asks for the matching size, previews it and saves', async () => {
+        await open();
+        expect(['design-name', 'design-width', 'design-height'].map((id) => document.getElementById(id).value)).toEqual(['Gold Seal', '1123', '794']);
+        expect(problems()).toEqual([expect.stringContaining('This design is 1200 × 800 px')]);
+        expect(document.getElementById('design-images')).not.toBeNull();
+        expect(button('Save').disabled).toBe(true);
+        await type('design-width', '1200');
+        expect(button('Save').disabled).toBe(true);
+        await type('design-height', '800');
+        expect(problems()).toEqual([]);
+        expect(document.querySelector('iframe').style.width).toBe('1200px');
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toContain('Saved');
+
+        await click(button('Save'));
+        const [url, options] = fetch.mock.calls[1];
+        expect([url, options.method]).toEqual(['/api/certificates/templates/d1', 'PUT']);
+        expect(Object.fromEntries(options.body.entries())).toEqual({ name: 'Gold Seal', width: '1200', height: '800', updatedAt: DRAFT.updated_at });
+        expect(fetch).toHaveBeenCalledTimes(3); // the list reloads
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("fills in the design's own size with one click", async () => {
+        await open();
+        await click(button('Use 1200 × 800'));
+        expect(['design-width', 'design-height'].map((id) => document.getElementById(id).value)).toEqual(['1200', '800']);
+        expect(problems()).toEqual([]);
+        expect(button('Save').disabled).toBe(false);
+    });
+
+    it('explains the placeholders and copies the instructions, or says so when it cannot', async () => {
+        const writeText = vi.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error('blocked'));
+        vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+        await open();
+        expect(document.querySelector('dl').textContent).toContain('{{issue_date}}The day the certificate is created.');
+        await click(button('Copy instructions'));
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining('{{completion_date}} - Only for webinars: the day the webinar was completed.'));
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Copied' }));
+        await click(button('Copy instructions'));
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Error' }));
+    });
+
+    it('replaces the HTML and its images', async () => {
+        await open();
+        const html = '<div class="background" style="width:1123px;height:794px"><img src="logo.png"></div>';
+        await pick('design-html', [new File([html], 'design.html')]);
+        expect(problems()).toEqual(['The image "logo.png" was not uploaded. Add a file with this name.']);
+        await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' })]);
+        await click(button('Save'));
+        const { body } = fetch.mock.calls[1][1];
+        expect(body.get('html')).toBe(html);
+        expect(body.getAll('images').map((image) => image.name)).toEqual(['logo.png']);
+    });
+
+    it('takes the images before the HTML file, and does not save images on their own', async () => {
+        await open({ ...DRAFT, width: 1200, height: 800 });
+        await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' })]);
+        expect(problems()).toEqual(['Choose the HTML file that uses these images too.']);
+        await type('design-name', 'Gold 2027');
+        expect(button('Save').disabled).toBe(true);
+        await pick('design-html', [new File(['<div class="background" style="width:1200px;height:800px"><img src="logo.png"></div>'], 'design.html')]);
+        expect(problems()).toEqual([]);
+        await click(button('Save'));
+        expect(fetch.mock.calls[1][1].body.getAll('images').map((image) => image.name)).toEqual(['logo.png']);
+    });
+
+    it('goes back to the saved design when images added on their own are removed', async () => {
+        await open({ ...DRAFT, width: 1200, height: 800 });
+        await pick('design-images', [new File(['png'], 'logo.png', { type: 'image/png' })]);
+        await click(document.querySelector('[aria-label="Remove logo.png"]'));
+        expect(problems()).toEqual([]);
+        expect(document.querySelector('iframe').getAttribute('srcdoc')).toContain('Saved');
+    });
+
+    it('renames a draft whose size never matched, without touching the design', async () => {
+        await open();
+        await type('design-name', 'Gold 2027');
+        await click(button('Save'));
+        const [, options] = fetch.mock.calls[1];
+        expect(options.method).toBe('PATCH');
+        expect(JSON.parse(options.body)).toEqual({ name: 'Gold 2027' });
+    });
+
+    it('sends nothing on Cancel or when nothing changed', async () => {
+        await open({ ...DRAFT, width: 1200, height: 800 });
+        expect(button('Save').disabled).toBe(true);
+        await type('design-width', '1300');
+        await click(button('Cancel'));
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("keeps the admin's work when saving fails", async () => {
+        await open(DRAFT, () => reply({ error: 'Something went wrong. Please try again.' }, false));
+        await type('design-width', '1200');
+        await type('design-height', '800');
+        await click(button('Save'));
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Something went wrong. Please try again.' }));
+        expect(document.getElementById('design-width').value).toBe('1200');
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('closes the form and reloads the list when someone else changed the design first', async () => {
+        await open(DRAFT, () => reply({ error: 'This design was just changed by someone else. Please refresh.' }, false, 409));
+        await type('design-width', '1200');
+        await type('design-height', '800');
+        await click(button('Save'));
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('the list has been refreshed') }));
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(fetch).toHaveBeenCalledTimes(3); // the list reloads with the new version
+    });
+
+    it('lets a published design change only its name, and says how to change the size', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => reply({ data: { templates } })));
+        await render(<CertificateDesignsPage />);
+        await click(document.querySelector('[aria-label="Rename Blue"]'));
+        expect(document.querySelector('[role="dialog"]').textContent).toContain('To change the size, upload a new design.');
+        expect(document.getElementById('design-width')).toBeNull();
     });
 });

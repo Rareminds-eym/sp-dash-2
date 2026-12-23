@@ -2,7 +2,10 @@ import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
 import { getSharedAssetsBucket } from '@/lib/services/course-assets-r2';
-import { designImageIds, templateProblems } from '@/lib/certificates/template-safety';
+import {
+    designFields, designHtml, FORM_TOO_LARGE, formTooLarge, prepareDesign, readForm, removeDesignImages, saveDesignImages,
+} from '@/lib/certificates/design-upload';
+import { designImageIds, sizeProblem, templateProblems } from '@/lib/certificates/template-safety';
 import { listUsage } from '@/lib/certificates/template-usage';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -14,6 +17,10 @@ const Change = z.union([
     z.object({ status: z.literal('published') }).strict(),
     z.object({ name: z.string().trim().min(1).max(120) }).strict(),
 ]);
+
+// updatedAt: the design as the admin opened it. html is sent only to replace the design's HTML.
+const Edit = z.object({ ...designFields, updatedAt: z.string().datetime({ offset: true }), html: designHtml.optional() }).strict();
+const CHANGED = 'This design was just changed by someone else. Please refresh.';
 
 const fail = (status, error, extra) => NextResponse.json({ error, ...extra }, { status });
 const serverError = (action, error) => {
@@ -79,11 +86,74 @@ export async function PATCH(request, { params }) {
         // Only change it if nobody else changed it first.
         const updated = await designs().update({ status: 'published' }).eq('id', id).eq('status', 'draft').select('id');
         if (updated.error) return serverError('Publish', updated.error);
-        if (!updated.data.length) return fail(409, 'This design was just changed by someone else. Please refresh.');
+        if (!updated.data.length) return fail(409, CHANGED);
         await logAudit(user.id, 'publish_certificate_template', design.name, { templateId: id });
         return NextResponse.json({ success: true });
     } catch (error) {
         return serverError('Change', error);
+    }
+}
+
+/**
+ * PUT /api/certificates/templates/:id - edit a draft: name, size and, optionally, new HTML with its images.
+ * Form fields: name, width, height, updatedAt, and optionally html with its "images" (as in POST).
+ * The size must match the design's .background element. A failed edit leaves the saved design and its images as they were.
+ */
+export async function PUT(request, { params }) {
+    const saved = [];
+    let bucket;
+    let sent = false; // the update was sent: a failure after this may still have saved the design
+    try {
+        const { response, user, id } = await start(request, params);
+        if (response) return response;
+        if (formTooLarge(request)) return fail(413, FORM_TOO_LARGE);
+        const form = await request.formData().catch(() => null);
+        if (!form) return fail(400, 'Invalid design');
+        const { files, fields } = readForm(form);
+        const edit = Edit.safeParse(fields);
+        if (!edit.success) return fail(400, 'Please give the design a name and a size between 100 and 8000 pixels.');
+        const { name, width, height, updatedAt, html } = edit.data;
+        if (files.length && !html) return fail(400, 'Images can only be added with a new HTML file.');
+
+        const found = await find(id, 'id, name, status, html_template, labels, width, height, updated_at');
+        if (found.response) return found.response;
+        const { design } = found;
+        if (design.status !== 'draft') return fail(409, 'Published designs cannot be changed. Upload a new design instead.');
+        if (Date.parse(design.updated_at) !== Date.parse(updatedAt)) return fail(409, CHANGED);
+
+        const prepared = html ? await prepareDesign(html, files, design.labels) : null;
+        if (prepared?.error) return fail(400, prepared.error);
+        const problems = [...(prepared?.problems ?? []), sizeProblem(html ?? design.html_template, width, height)].filter(Boolean);
+        if (problems.length) return fail(400, 'This design cannot be saved yet.', { problems });
+
+        if (prepared) {
+            bucket = await getSharedAssetsBucket();
+            await saveDesignImages(bucket, prepared.images, saved);
+        }
+        // Only change it if it is still the draft the admin opened.
+        sent = true;
+        const updated = await designs().update({ name, width, height, ...(prepared && { html_template: prepared.html }) })
+            .eq('id', id).eq('status', 'draft').eq('updated_at', updatedAt).select('id');
+        if (updated.error) throw updated.error;
+        if (!updated.data.length) {
+            await removeDesignImages(bucket, saved);
+            return fail(409, CHANGED);
+        }
+        saved.length = 0; // the design now uses the new images: keep them even if a later step fails
+        if (prepared) await removeDesignImages(bucket, designImageIds(design.html_template));
+
+        await logAudit(user.id, 'edit_certificate_template', name, {
+            templateId: id,
+            from: { name: design.name, width: design.width, height: design.height },
+            to: { name, width, height },
+            htmlReplaced: Boolean(prepared),
+        });
+        return NextResponse.json({ success: true });
+    } catch (error) {
+        // Nothing uses the new images if the update was never sent, or the database refused it (its errors have a code).
+        // After a timeout or a lost connection the design may already use them, so they are kept: a leftover image does no harm.
+        if (!sent || error?.code) await removeDesignImages(bucket, saved);
+        return serverError('Edit', error);
     }
 }
 
