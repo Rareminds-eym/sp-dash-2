@@ -72,8 +72,15 @@ export async function GET(request) {
       listQuery = listQuery.eq('content_type', type);
     }
 
-    // Always apply pagination to avoid Supabase's 1000-row cap silently truncating results
-    // When searching, we filter in-memory but still need to paginate the database query
+    // Apply search filter on gallery_publications table fields BEFORE pagination
+    if (search) {
+      listQuery = listQuery.or(
+        `gallery_description.ilike.%${search}%,` +
+        `gallery_rejection_reason.ilike.%${search}%`
+      );
+    }
+
+    // Now paginate after filters are applied
     const offset = (page - 1) * limit;
     listQuery = listQuery.range(offset, offset + limit - 1);
 
@@ -237,24 +244,8 @@ export async function GET(request) {
     });
 
     let total = count || 0;
-    // Note: Search filtering now happens on paginated results only (20-100 items per page)
-    // For full text search across related fields, consider using PostgreSQL full-text search
-    if (search) {
-      items = items.filter((item) => {
-        const haystack = [
-          item.title,
-          item.learner?.name,
-          item.learner?.email,
-          item.institution?.name,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(search);
-      });
-      // With pagination applied to query, total reflects the full dataset count from Supabase
-      // Individual page results are then filtered in-memory
-    }
+    // Search is now applied at database level before pagination,
+    // so total and items are correctly filtered
 
     return NextResponse.json({
       success: true,

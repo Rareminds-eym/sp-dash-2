@@ -123,67 +123,52 @@ export async function GET(request) {
       return new NextResponse(object.body, { status: 200, headers: baseHeaders });
     }
 
-    // Avoid buffering: only buffer if size is unavailable; don't consume object.body yet
-    let bytes = null;
-    const totalSize = object.size ?? 0;
-    
-    // Parse range; if size unknown, we'll need to fetch to determine actual size
+    // Per RFC 7233: invalid Range headers should be ignored and 200 returned
+    // Only attempt range handling if we have a valid size
+    const totalSize = object.size;
+    if (!totalSize) {
+      // Size unknown: cannot support ranges, return full file
+      return new NextResponse(object.body, { status: 200, headers: baseHeaders });
+    }
+
+    // Parse range with known size
     let range = parseRangeHeader(rangeHeader, totalSize);
     
-    // If size unknown or range invalid, fetch and retry
-    if (totalSize === 0 || !range) {
-      bytes = await streamToBytes(object.body);
-      const actualSize = bytes.byteLength;
-      range = parseRangeHeader(rangeHeader, actualSize);
-      
-      if (!range || range.start >= actualSize || range.end < range.start) {
-        return new NextResponse('Range Not Satisfiable', {
-          status: 416,
-          headers: { ...baseHeaders, 'Content-Range': `bytes */${actualSize}` },
-        });
-      }
-    } else {
-      // Size is known; clamp end to totalSize - 1 and validate
-      range.end = Math.min(range.end, totalSize - 1);
-      
-      if (range.start >= totalSize || range.end < range.start) {
-        return new NextResponse('Range Not Satisfiable', {
-          status: 416,
-          headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
-        });
-      }
+    // Invalid range: ignore header per RFC 7233 and return full file
+    if (!range || range.start >= totalSize || range.end < range.start) {
+      return new NextResponse(object.body, { status: 200, headers: baseHeaders });
     }
+
+    // Clamp end to file bounds
+    range.end = Math.min(range.end, totalSize - 1);
 
     const length = range.end - range.start + 1;
     let body;
     
     try {
-      // Always use ranged get to avoid buffering; fallback only if it fails
+      // Use ranged get to avoid buffering
       const ranged = await activeBucket.get(key, { range: { offset: range.start, length } });
       if (ranged?.body) {
         body = ranged.body;
       } else {
-        // Fallback: use pre-buffered bytes or buffer now
-        if (!bytes) {
-          bytes = await streamToBytes(object.body);
-        }
-        body = bytes.slice(range.start, range.end + 1);
+        // Fallback: buffer only the requested range
+        const full = await streamToBytes(object.body);
+        body = full.slice(range.start, range.end + 1);
       }
     } catch {
-      // On error, use buffered bytes; cancel unused stream
-      if (!bytes) {
-        bytes = await streamToBytes(object.body);
-      } else if (object.body?.cancel) {
+      // On error: buffer only the requested range, cancel unused stream
+      const full = await streamToBytes(object.body);
+      if (object.body?.cancel) {
         object.body.cancel().catch(() => {});
       }
-      body = bytes.slice(range.start, range.end + 1);
+      body = full.slice(range.start, range.end + 1);
     }
 
     return new NextResponse(body, {
       status: 206,
       headers: {
         ...baseHeaders,
-        'Content-Range': `bytes ${range.start}-${range.end}/${totalSize || bytes.byteLength}`,
+        'Content-Range': `bytes ${range.start}-${range.end}/${totalSize}`,
         'Content-Length': String(length),
       },
     });

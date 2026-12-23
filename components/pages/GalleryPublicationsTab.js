@@ -278,7 +278,41 @@ export default function GalleryPublicationsTab({ currentUser }) {
       })
       setApproveConfirmOpen(false)
       setSelectedItem(null)
-      fetchItems()
+      
+      // After action, refetch and check if current page is now empty
+      // If page > 1 and no items, step back to page 1
+      setLoading(true)
+      const params = new URLSearchParams({
+        page: pagination.page.toString(),
+        limit: pagination.limit.toString(),
+        status: filters.status,
+        type: filters.type,
+        sortOrder: filters.sortOrder,
+      })
+      if (debouncedSearch) params.append('search', debouncedSearch)
+      
+      const refetchResponse = await fetch(`/api/gallery-publications?${params}`, {
+        cache: 'no-store',
+      })
+      const refetchData = await refetchResponse.json()
+      setLoading(false)
+      
+      if (refetchData.success) {
+        setItems(refetchData.items || [])
+        if (refetchData.stats) setStats(refetchData.stats)
+        if (refetchData.pagination) {
+          const newPagination = {
+            ...pagination,
+            total: refetchData.pagination.total || 0,
+            totalPages: refetchData.pagination.totalPages || 0,
+          }
+          // If current page is empty but total > 0 and we're on page > 1, step back
+          if (refetchData.items?.length === 0 && newPagination.total > 0 && pagination.page > 1) {
+            newPagination.page = Math.max(1, pagination.page - 1)
+          }
+          setPagination(newPagination)
+        }
+      }
     } catch (error) {
       toast({
         title: 'Error',
@@ -325,7 +359,41 @@ export default function GalleryPublicationsTab({ currentUser }) {
       setRejectOpen(false)
       setRejectionReason('')
       setSelectedItem(null)
-      fetchItems()
+      
+      // After action, refetch and check if current page is now empty
+      // If page > 1 and no items, step back to page 1
+      setLoading(true)
+      const params = new URLSearchParams({
+        page: pagination.page.toString(),
+        limit: pagination.limit.toString(),
+        status: filters.status,
+        type: filters.type,
+        sortOrder: filters.sortOrder,
+      })
+      if (debouncedSearch) params.append('search', debouncedSearch)
+      
+      const refetchResponse = await fetch(`/api/gallery-publications?${params}`, {
+        cache: 'no-store',
+      })
+      const refetchData = await refetchResponse.json()
+      setLoading(false)
+      
+      if (refetchData.success) {
+        setItems(refetchData.items || [])
+        if (refetchData.stats) setStats(refetchData.stats)
+        if (refetchData.pagination) {
+          const newPagination = {
+            ...pagination,
+            total: refetchData.pagination.total || 0,
+            totalPages: refetchData.pagination.totalPages || 0,
+          }
+          // If current page is empty but total > 0 and we're on page > 1, step back
+          if (refetchData.items?.length === 0 && newPagination.total > 0 && pagination.page > 1) {
+            newPagination.page = Math.max(1, pagination.page - 1)
+          }
+          setPagination(newPagination)
+        }
+      }
     } catch (error) {
       toast({
         title: 'Error',
