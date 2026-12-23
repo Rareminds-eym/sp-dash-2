@@ -102,7 +102,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
-SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://sp-dev.db.rareminds.in"
 SSO_WORKER_URL = "https://sso-api-dev.subashini.workers.dev"
 
 [[env.dev.services]]
@@ -164,7 +164,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
 # SSO platform organization (seeded system org; same id in every environment).
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
-SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://sp-dev.db.rareminds.in"
 SSO_WORKER_URL = "https://sso-api-dev.subashini.workers.dev"
 
 [[env.dev.previews.services]]
@@ -228,7 +228,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport-qa.pages.dev"
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-qa.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
-SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://sp-qa.db.rareminds.in"
 SSO_WORKER_URL = "https://sso-api-qa.subashini.workers.dev"
 
 [[env.qa.services]]
