@@ -26,7 +26,7 @@ const STATUS = {
     published: { label: 'Published', variant: 'default' },
 }
 
-/** Every certificate design: upload new ones, preview, publish, rename, see where each is used, delete unused ones. */
+/** Every certificate design: upload new ones, preview, publish, edit drafts, rename, see where each is used, delete unused ones. */
 export default function CertificateDesignsPage() {
     const { toast } = useToast()
     const [templates, setTemplates] = useState(null)
@@ -36,6 +36,7 @@ export default function CertificateDesignsPage() {
     const [previewing, setPreviewing] = useState(null)
     const [publishingId, setPublishingId] = useState(null)
     const [usage, setUsage] = useState(null) // { template, blocked }
+    const [editing, setEditing] = useState(null) // the draft open in the edit form
     const [renaming, setRenaming] = useState(null) // { template, name }
     const [deleting, setDeleting] = useState(null) // the design waiting for confirmation
     const [busy, setBusy] = useState(false) // renaming or deleting
@@ -124,7 +125,8 @@ export default function CertificateDesignsPage() {
                             <div className="flex min-w-0 items-start gap-1">
                                 <h3 className="min-w-0 break-words font-medium">{template.name}</h3>
                                 <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0"
-                                    onClick={() => setRenaming({ template, name: template.name })} aria-label={`Rename ${template.name}`}>
+                                    onClick={() => (template.status === 'draft' ? setEditing(template) : setRenaming({ template, name: template.name }))}
+                                    aria-label={`${template.status === 'draft' ? 'Edit' : 'Rename'} ${template.name}`}>
                                     <Pencil className="h-3 w-3" />
                                 </Button>
                             </div>
@@ -196,15 +198,25 @@ export default function CertificateDesignsPage() {
                 <UploadCertificateDialog open onOpenChange={setUploadOpen} onUploaded={() => { setUploadOpen(false); reload() }} />
             )}
 
+            {editing && (
+                <UploadCertificateDialog open template={editing} onOpenChange={(open) => { if (!open) setEditing(null) }}
+                    onUploaded={() => { setEditing(null); reload() }} />
+            )}
+
             {usage && <CertificateUsageDialog template={usage.template} blocked={usage.blocked} onClose={() => setUsage(null)} />}
 
             <Dialog open={Boolean(previewing)} onOpenChange={(open) => { if (!open) setPreviewing(null) }}>
-                <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+                <DialogContent className="max-h-[95vh] max-w-4xl overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{previewing?.name}</DialogTitle>
                         <DialogDescription>Shown with sample details.</DialogDescription>
                     </DialogHeader>
-                    {previewing && <CertificatePreview key={previewing.id} template={previewing} course={SAMPLE_COURSE} />}
+                    {previewing && (
+                        // The whole certificate fits on the screen: 9rem is the popup's own heading and padding.
+                        <div className="mx-auto w-full" style={{ maxWidth: `calc((95vh - 9rem) * ${previewing.width / previewing.height})` }}>
+                            <CertificatePreview key={previewing.id} template={previewing} course={SAMPLE_COURSE} />
+                        </div>
+                    )}
                 </DialogContent>
             </Dialog>
 
@@ -212,7 +224,7 @@ export default function CertificateDesignsPage() {
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle>Rename design</DialogTitle>
-                        <DialogDescription>Only the name changes. The design stays the same.</DialogDescription>
+                        <DialogDescription>Only the name can change. To change the size, upload a new design.</DialogDescription>
                     </DialogHeader>
                     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); rename() }}>
                         <div className="space-y-1">
