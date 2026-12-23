@@ -2,7 +2,9 @@ import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
 import { getSharedAssetsBucket } from '@/lib/services/course-assets-r2';
-import { designFields, designHtml, prepareDesign, readForm, removeDesignImages, saveDesignImages } from '@/lib/certificates/design-upload';
+import {
+    designFields, designHtml, FORM_TOO_LARGE, formTooLarge, prepareDesign, readForm, removeDesignImages, saveDesignImages,
+} from '@/lib/certificates/design-upload';
 import { countUsage } from '@/lib/certificates/template-usage';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -50,9 +52,11 @@ export async function GET(request) {
 export async function POST(request) {
     const saved = [];
     let bucket;
+    let sent = false; // the insert was sent: a failure after this may still have saved the design
     try {
         const { error: authError, user } = await authenticateSSORequest(request, ADMIN_ROLES);
         if (authError) return authError;
+        if (formTooLarge(request)) return fail(413, FORM_TOO_LARGE);
 
         const form = await request.formData().catch(() => null);
         if (!form) return fail(400, 'Invalid design upload');
@@ -66,6 +70,7 @@ export async function POST(request) {
         bucket = await getSharedAssetsBucket();
         await saveDesignImages(bucket, prepared.images, saved);
 
+        sent = true;
         const inserted = await supabaseAdmin.from('certificate_templates').insert({
             code: codeFor(design.data.name),
             version: 1,
@@ -82,8 +87,9 @@ export async function POST(request) {
         await logAudit(user.id, 'upload_certificate_template', design.data.name, { templateId: inserted.data.id, images: prepared.images.size });
         return NextResponse.json({ success: true, data: { id: inserted.data.id } }, { status: 201 });
     } catch (error) {
-        // Nothing points at these images unless the design was saved, so remove them.
-        await removeDesignImages(bucket, saved);
+        // Nothing points at these images unless the design was saved: certain when the insert was never sent, or the
+        // database refused it (its errors have a code). After a timeout or a lost connection they are kept.
+        if (!sent || error?.code) await removeDesignImages(bucket, saved);
         return serverError('Upload', error);
     }
 }

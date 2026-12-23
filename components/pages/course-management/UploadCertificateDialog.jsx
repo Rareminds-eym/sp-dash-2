@@ -15,6 +15,7 @@ import { toDataUrl, toWebp } from '@/lib/certificates/webp'
 import { CertificatePreview } from './CourseCertificateDialog'
 
 const SAMPLE_COURSE = { name: 'Sample Course', type: 'course' }
+const EDIT_CONFLICT = 'Someone else changed this design, so the list has been refreshed. Please open it again.'
 const validSize = (value) => Number.isInteger(Number(value)) && Number(value) >= 100 && Number(value) <= 8000
 
 /**
@@ -130,6 +131,13 @@ export function UploadCertificateDialog({ open, onOpenChange, onUploaded, templa
             toast({ title: 'Success!', description: `"${name.trim()}" was saved as a draft. Publish it to use it.` })
             onUploaded()
         } catch (error) {
+            if (template && error.status === 409) {
+                // Someone else changed or published the design. Saving again would fail the same way, so close the form
+                // and reload the list (onUploaded does both). The admin opens the design again to see its new state.
+                toast({ title: 'Error', description: EDIT_CONFLICT, variant: 'destructive' })
+                onUploaded()
+                return
+            }
             setServerProblems(error.problems ?? [])
             toast({ title: 'Error', description: error.message, variant: 'destructive' })
         } finally {

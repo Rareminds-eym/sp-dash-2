@@ -42,12 +42,14 @@ beforeEach(() => {
 });
 
 const webp = (name: string) => new File([new Uint8Array([...'RIFF'].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 0], [...'WEBPVP8 '].map((c) => c.charCodeAt(0))))], name, { type: 'image/webp' });
-const upload = (fields: Record<string, string>, images: File[] = []) => {
+const upload = (fields: Record<string, string>, images: File[] = [], headers: Record<string, string> = {}) => {
     const form = new FormData();
     for (const [key, value] of Object.entries({ name: 'Gold Seal', width: '1123', height: '794', html: GOOD_HTML, ...fields })) form.append(key, value);
     for (const image of images) form.append('images', image);
-    return POST(new Request('http://localhost/api', { method: 'POST', body: form }));
+    return POST(new Request('http://localhost/api', { method: 'POST', body: form, headers }));
 };
+// Larger than 20 images of 2 MB plus the HTML: the form is refused before it is read.
+const TOO_LARGE = { 'content-length': String(42 * 1024 * 1024) };
 
 describe('certificate designs list', () => {
     it('returns when each design last changed, and hides database details when loading fails', async () => {
@@ -123,13 +125,29 @@ describe('certificate design upload', () => {
         expect(f.from).not.toHaveBeenCalled();
     });
 
-    it('removes the stored images when the design cannot be saved', async () => {
+    it('removes the stored images when the database refuses the design', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        results.certificate_templates = { data: null, error: { message: 'secret detail' } };
+        results.certificate_templates = { data: null, error: { code: '23514', message: 'secret detail' } };
         const response = await upload({}, [webp('logo.png')]);
         expect(response.status).toBe(500);
         expect(await response.text()).not.toContain('secret');
         expect(f.remove).toHaveBeenCalledWith(f.put.mock.calls[0][0]);
+    });
+
+    it('keeps the stored images when it is unclear whether the design was saved', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        results.certificate_templates = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
+        expect((await upload({}, [webp('logo.png')])).status).toBe(500);
+        expect(f.put).toHaveBeenCalledTimes(1);
+        expect(f.remove).not.toHaveBeenCalled();
+    });
+
+    it('refuses a form larger than any design before reading it', async () => {
+        const response = await upload({}, [], TOO_LARGE);
+        expect(response.status).toBe(413);
+        expect((await response.json()).error).toContain('at most 20 images of 2 MB');
+        expect(f.put).not.toHaveBeenCalled();
+        expect(f.from).not.toHaveBeenCalled();
     });
 });
 
@@ -225,11 +243,11 @@ const OLD_HTML = sized(`<img src="{{base_url}}/api/storage/certificate-design-im
 const draft = (changes = {}) => ({
     data: { id: DESIGN, name: 'Gold', status: 'draft', html_template: OLD_HTML, labels: {}, width: 1123, height: 794, updated_at: OPENED, ...changes }, error: null,
 });
-const edit = (fields: Record<string, string> = {}, images: File[] = [], id = DESIGN) => {
+const edit = (fields: Record<string, string> = {}, images: File[] = [], id = DESIGN, headers: Record<string, string> = {}) => {
     const form = new FormData();
     for (const [key, value] of Object.entries({ name: 'Gold', width: '1200', height: '800', updatedAt: OPENED, ...fields })) form.append(key, value);
     for (const image of images) form.append('images', image);
-    return PUT(new Request('http://localhost/api', { method: 'PUT', body: form }), { params: Promise.resolve({ id }) });
+    return PUT(new Request('http://localhost/api', { method: 'PUT', body: form, headers }), { params: Promise.resolve({ id }) });
 };
 const DONE = { data: [{ id: DESIGN }], error: null };
 
@@ -320,7 +338,7 @@ describe('edit a draft', () => {
 
     it.each([
         ['someone else saves first', { data: [], error: null }, 409],
-        ['the database fails', { data: null, error: { message: 'secret detail' } }, 500],
+        ['the database refuses it', { data: null, error: { code: '23514', message: 'secret detail' } }, 500],
     ])('removes the new images and keeps the old ones when %s', async (_name, result, status) => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         results.certificate_templates = [draft(), result];
@@ -329,6 +347,20 @@ describe('edit a draft', () => {
         expect(await response.text()).not.toContain('secret');
         expect(f.remove.mock.calls).toEqual([[f.put.mock.calls[0][0]]]);
         expect(f.audit).not.toHaveBeenCalled();
+    });
+
+    it('keeps the new images when it is unclear whether the edit was saved', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        results.certificate_templates = [draft(), { data: null, error: { code: '', message: 'TypeError: fetch failed' } }];
+        expect((await edit({ html: NEW_HTML }, [webp('logo.png')])).status).toBe(500);
+        expect(f.put).toHaveBeenCalledTimes(1);
+        expect(f.remove).not.toHaveBeenCalled(); // neither the new images nor the old ones
+    });
+
+    it('refuses a form larger than any design before reading it', async () => {
+        const response = await edit({}, [], DESIGN, TOO_LARGE);
+        expect(response.status).toBe(413);
+        expect(f.from).not.toHaveBeenCalled();
     });
 
     it('changes nothing when an image cannot be stored', async () => {

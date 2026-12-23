@@ -2,7 +2,9 @@ import { logAudit } from '@/lib/services/auditService';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
 import { getSharedAssetsBucket } from '@/lib/services/course-assets-r2';
-import { designFields, designHtml, prepareDesign, readForm, removeDesignImages, saveDesignImages } from '@/lib/certificates/design-upload';
+import {
+    designFields, designHtml, FORM_TOO_LARGE, formTooLarge, prepareDesign, readForm, removeDesignImages, saveDesignImages,
+} from '@/lib/certificates/design-upload';
 import { designImageIds, sizeProblem, templateProblems } from '@/lib/certificates/template-safety';
 import { listUsage } from '@/lib/certificates/template-usage';
 import { NextResponse } from 'next/server';
@@ -100,9 +102,11 @@ export async function PATCH(request, { params }) {
 export async function PUT(request, { params }) {
     const saved = [];
     let bucket;
+    let sent = false; // the update was sent: a failure after this may still have saved the design
     try {
         const { response, user, id } = await start(request, params);
         if (response) return response;
+        if (formTooLarge(request)) return fail(413, FORM_TOO_LARGE);
         const form = await request.formData().catch(() => null);
         if (!form) return fail(400, 'Invalid design');
         const { files, fields } = readForm(form);
@@ -127,6 +131,7 @@ export async function PUT(request, { params }) {
             await saveDesignImages(bucket, prepared.images, saved);
         }
         // Only change it if it is still the draft the admin opened.
+        sent = true;
         const updated = await designs().update({ name, width, height, ...(prepared && { html_template: prepared.html }) })
             .eq('id', id).eq('status', 'draft').eq('updated_at', updatedAt).select('id');
         if (updated.error) throw updated.error;
@@ -145,7 +150,9 @@ export async function PUT(request, { params }) {
         });
         return NextResponse.json({ success: true });
     } catch (error) {
-        await removeDesignImages(bucket, saved);
+        // Nothing uses the new images if the update was never sent, or the database refused it (its errors have a code).
+        // After a timeout or a lost connection the design may already use them, so they are kept: a leftover image does no harm.
+        if (!sent || error?.code) await removeDesignImages(bucket, saved);
         return serverError('Edit', error);
     }
 }

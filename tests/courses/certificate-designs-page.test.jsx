@@ -21,7 +21,7 @@ import { UploadCertificateDialog } from '@/components/pages/course-management/Up
 
 const design = (id, name, status, usedBy = 0) => ({ id, name, status, usedBy, width: 100, height: 70, labels: {}, html_template: `<div class="background">${name}</div>` });
 const templates = [design('d1', 'Gold Seal', 'draft'), design('d2', 'Blue', 'published', 3)];
-const reply = (body, ok = true) => Promise.resolve({ ok, json: async () => body });
+const reply = (body, ok = true, status = ok ? 200 : 500) => Promise.resolve({ ok, status, json: async () => body });
 
 // Browsers have Blob.text(); jsdom does not.
 Blob.prototype.text ??= function text() {
@@ -399,13 +399,23 @@ describe('edit a draft design', () => {
     });
 
     it("keeps the admin's work when saving fails", async () => {
-        await open(DRAFT, () => reply({ error: 'This design was just changed by someone else. Please refresh.' }, false));
+        await open(DRAFT, () => reply({ error: 'Something went wrong. Please try again.' }, false));
         await type('design-width', '1200');
         await type('design-height', '800');
         await click(button('Save'));
-        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('changed by someone else') }));
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Something went wrong. Please try again.' }));
         expect(document.getElementById('design-width').value).toBe('1200');
         expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('closes the form and reloads the list when someone else changed the design first', async () => {
+        await open(DRAFT, () => reply({ error: 'This design was just changed by someone else. Please refresh.' }, false, 409));
+        await type('design-width', '1200');
+        await type('design-height', '800');
+        await click(button('Save'));
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('the list has been refreshed') }));
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(fetch).toHaveBeenCalledTimes(3); // the list reloads with the new version
     });
 
     it('lets a published design change only its name, and says how to change the size', async () => {
