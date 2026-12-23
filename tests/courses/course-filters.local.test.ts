@@ -6,9 +6,9 @@ vi.mock('@/lib/supabase-admin', async () => {
     const { parse } = await import('dotenv');
     const { createClient } = await import('@supabase/supabase-js');
     const env = parse(readFileSync('.env.local'));
-    const url = env.SKILLPASSPORT_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+    const url = env.SUPABASE_URL;
     if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('Filter checks require the local database');
-    return { supabaseAdmin: createClient(url, env.SKILLPASSPORT_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }) };
+    return { supabaseAdmin: createClient(url, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } }) };
 });
 import { GET } from '@/app/api/courses/route';
 

@@ -1,15 +1,11 @@
 import DashboardOptimized from '@/components/pages/DashboardOptimized'
 import { getSession } from '@/lib/supabase-rls'
-import { createRLSClient } from '@/lib/supabase-rls'
 import { getDashboardMetrics } from '@/lib/services/metricsService'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 
 async function getDashboardData() {
-  const { supabase } = await createRLSClient()
-
-  // Fetch metrics
-  const metrics = await getDashboardMetrics(supabase)
+  const metrics = await getDashboardMetrics()
 
   // Fetch trends
   const { data: trendData } = await supabaseAdmin
