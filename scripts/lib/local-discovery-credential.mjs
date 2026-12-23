@@ -17,7 +17,7 @@ export async function localDiscoveryCredential(settings, {
   try {
     const claims = JSON.parse(Buffer.from(existing.split('.')[1], 'base64url'));
     if (claims.role === 'zoho_discovery' && Number.isSafeInteger(claims.exp) && claims.exp > issued + day) {
-      const response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${existing}`},signal:AbortSignal.timeout(10000)});
+      const response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.SUPABASE_SECRET_KEY,Authorization:`Bearer ${existing}`},signal:AbortSignal.timeout(10000)});
       await response.body?.cancel();
       if (response.ok) return { token: existing, renewed: false, expiresAt: claims.exp * 1000 };
     }
@@ -37,10 +37,10 @@ export async function localDiscoveryCredential(settings, {
   const unsigned = encode({alg:'HS256',typ:'JWT',...(kid ? {kid} : {})})+'.'+encode({role:'zoho_discovery',iat:issued,exp:expires});
   const token = unsigned+'.'+createHmac('sha256',secret).update(unsigned).digest('base64url');
   let response;
-  try { response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(10000)}); }
+  try { response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.SUPABASE_SECRET_KEY,Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(10000)}); }
   catch { throw new Error('Local reader credential verification could not reach Supabase.'); }
   await response.body?.cancel();
-  if (!response.ok) throw new Error('Local reader credential verification failed. Check local database and SUPABASE_PUBLISHABLE_KEY settings.');
+  if (!response.ok) throw new Error('Local reader credential verification failed. Check the local database, SUPABASE_SECRET_KEY and the zoho_discovery role grant.');
   return {token,renewed:true,expiresAt:expires*1000};
 }
 
