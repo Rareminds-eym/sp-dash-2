@@ -84,42 +84,53 @@ export async function GET(request) {
       });
     }
 
+    // Chunk UUIDs to avoid URL length limits and query failures
+    const chunkSize = 100;
     const projectIds = [...new Set(pubRows.map((r) => r.project_id).filter(Boolean))];
     const certIds = [...new Set(pubRows.map((r) => r.certificate_id).filter(Boolean))];
     const userIds = [...new Set(pubRows.map((r) => r.user_id).filter(Boolean))];
 
-    const [projectsRes, certsRes, learnersRes, usersRes] = await Promise.all([
-      projectIds.length > 0
-        ? supabaseAdmin
-            .from('projects')
-            .select('id, title, description, tech_stack, approval_authority, approved_by, approved_at')
-            .in('id', projectIds)
-        : Promise.resolve({ data: [] }),
-      certIds.length > 0
-        ? supabaseAdmin
-            .from('certificates')
-            .select('id, title, issuer, document_url, link, approved_by, approved_at')
-            .in('id', certIds)
-        : Promise.resolve({ data: [] }),
-      userIds.length > 0
-        ? supabaseAdmin
-            .from('learners')
-            .select('id, user_id, name, email, school_id, college_id, university_college_id, universityId')
-            .in('user_id', userIds)
-        : Promise.resolve({ data: [] }),
-      userIds.length > 0
-        ? supabaseAdmin.from('users').select('id, email').in('id', userIds)
-        : Promise.resolve({ data: [] }),
-    ]);
+    const fetchInChunks = async (table, field, ids) => {
+      if (ids.length === 0) return [];
+      const results = [];
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize);
+        const { data, error } = await supabaseAdmin
+          .from(table)
+          .select('*')
+          .in(field, chunk);
+        if (error) {
+          throw new Error(`Failed to fetch ${table}: ${error.message}`);
+        }
+        results.push(...(data || []));
+      }
+      return results;
+    };
 
-    const projectMap = Object.fromEntries((projectsRes.data || []).map((p) => [p.id, p]));
-    const certMap = Object.fromEntries((certsRes.data || []).map((c) => [c.id, c]));
-    const learnerMap = Object.fromEntries((learnersRes.data || []).map((l) => [l.user_id, l]));
-    const userMap = Object.fromEntries((usersRes.data || []).map((u) => [u.id, u]));
+    let projectsData, certsData, learnersData, usersData;
+    try {
+      [projectsData, certsData, learnersData, usersData] = await Promise.all([
+        fetchInChunks('projects', 'id', projectIds),
+        fetchInChunks('certificates', 'id', certIds),
+        fetchInChunks('learners', 'user_id', userIds),
+        fetchInChunks('users', 'id', userIds),
+      ]);
+    } catch (error) {
+      console.error('[Gallery Publications] Join lookup error:', error);
+      return NextResponse.json(
+        { success: false, error: 'Failed to fetch gallery details: ' + error.message },
+        { status: 500 }
+      );
+    }
+
+    const projectMap = Object.fromEntries((projectsData || []).map((p) => [p.id, p]));
+    const certMap = Object.fromEntries((certsData || []).map((c) => [c.id, c]));
+    const learnerMap = Object.fromEntries((learnersData || []).map((l) => [l.user_id, l]));
+    const userMap = Object.fromEntries((usersData || []).map((u) => [u.id, u]));
 
     const orgIds = [
       ...new Set(
-        (learnersRes.data || [])
+        (learnersData || [])
           .map((l) => l.school_id || l.college_id || l.university_college_id || l.universityId)
           .filter(Boolean)
       ),
@@ -127,10 +138,17 @@ export async function GET(request) {
 
     const orgMap = {};
     if (orgIds.length > 0) {
-      const { data: orgRows } = await supabaseAdmin
+      const { data: orgRows, error: orgError } = await supabaseAdmin
         .from('organizations')
         .select('id, name, organization_type')
         .in('id', orgIds);
+      if (orgError) {
+        console.error('[Gallery Publications] Organization lookup error:', orgError);
+        return NextResponse.json(
+          { success: false, error: 'Failed to fetch institution details: ' + orgError.message },
+          { status: 500 }
+        );
+      }
       (orgRows || []).forEach((o) => {
         orgMap[o.id] = o;
       });

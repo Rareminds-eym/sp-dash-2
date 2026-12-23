@@ -87,6 +87,11 @@ export default function PassportsPageEnhanced({ currentUser }) {
     fetchUniversities()
     fetchOverallStats()
 
+    // Only attach event listeners when viewing passports tab
+    if (activeTab !== 'passports') {
+      return
+    }
+
     // Listen for refresh events from the layout
     const handleRefresh = () => {
       fetchPassports()
@@ -104,7 +109,7 @@ export default function PassportsPageEnhanced({ currentUser }) {
       window.removeEventListener('refreshPage', handleRefresh)
       window.removeEventListener('exportData', handleExportEvent)
     }
-  }, [])
+  }, [activeTab])
 
   useEffect(() => {
     fetchPassports()

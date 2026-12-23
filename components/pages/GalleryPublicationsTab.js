@@ -55,16 +55,45 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 function resolveGalleryAssetSrc(url) {
   if (!url || typeof url !== 'string') return null
-  if (
-    url.includes('/api/storage/document-access') ||
-    url.includes('storage-sp.rareminds.in') ||
-    url.includes('.r2.dev/') ||
-    url.startsWith('uploads/')
-  ) {
-    return `/api/gallery-publications/asset?url=${encodeURIComponent(url)}`
+  
+  try {
+    const parsed = new URL(url, window.location.origin)
+    
+    // Only allow http: and https: protocols
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return null
+    }
+    
+    // Allowlist of safe hostnames for direct external URLs
+    const allowedHosts = new Set([
+      'storage-sp.rareminds.in',
+      'skill-echosystem.r2.dev',
+      'skill-echosystem-dev.r2.dev',
+      window.location.hostname,
+    ])
+    
+    // Check if hostname matches allowlist
+    const isAllowedHost = allowedHosts.has(parsed.hostname)
+    
+    // If it's one of our internal storage domains, proxy through the asset endpoint
+    if (parsed.hostname === 'storage-sp.rareminds.in' || 
+        parsed.hostname.endsWith('.r2.dev') ||
+        parsed.hostname === window.location.hostname) {
+      return `/api/gallery-publications/asset?url=${encodeURIComponent(url)}`
+    }
+    
+    // If it's not on the allowlist, reject it
+    if (!isAllowedHost) {
+      return null
+    }
+    
+    return url
+  } catch {
+    // If URL parsing fails, reject it
+    return null
   }
-  return url
 }
+
 
 function formatDate(dateStr) {
   if (!dateStr) return null
@@ -110,8 +139,18 @@ export default function GalleryPublicationsTab({ currentUser }) {
 
   const searchDebounceRef = useRef(null)
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const abortControllerRef = useRef(null)
 
   const fetchItems = useCallback(async () => {
+    // Cancel any previous in-flight request to prevent stale responses
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+
+    // Create new controller for this fetch
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
     try {
       setLoading(true)
       const params = new URLSearchParams({
@@ -125,6 +164,7 @@ export default function GalleryPublicationsTab({ currentUser }) {
 
       const response = await fetch(`/api/gallery-publications?${params}`, {
         cache: 'no-store',
+        signal: controller.signal,
       })
       const data = await response.json()
 
@@ -132,23 +172,33 @@ export default function GalleryPublicationsTab({ currentUser }) {
         throw new Error(data.error || 'Failed to fetch gallery publications')
       }
 
-      setItems(data.items || [])
-      if (data.stats) setStats(data.stats)
-      if (data.pagination) {
-        setPagination((prev) => ({
-          ...prev,
-          total: data.pagination.total || 0,
-          totalPages: data.pagination.totalPages || 0,
-        }))
+      // Only update state if this request wasn't aborted
+      if (!controller.signal.aborted) {
+        setItems(data.items || [])
+        if (data.stats) setStats(data.stats)
+        if (data.pagination) {
+          setPagination((prev) => ({
+            ...prev,
+            total: data.pagination.total || 0,
+            totalPages: data.pagination.totalPages || 0,
+          }))
+        }
       }
     } catch (error) {
+      // Don't show error toast if request was aborted
+      if (error.name === 'AbortError') {
+        return
+      }
       toast({
         title: 'Error',
         description: error.message || 'Failed to fetch gallery publications',
         variant: 'destructive',
       })
     } finally {
-      setLoading(false)
+      // Only clear loading if this request wasn't aborted
+      if (!controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [pagination.page, pagination.limit, filters.status, filters.type, filters.sortOrder, debouncedSearch, toast])
 
@@ -161,8 +211,23 @@ export default function GalleryPublicationsTab({ currentUser }) {
       fetchItems()
     }
     window.addEventListener('refreshPage', handleRefresh)
-    return () => window.removeEventListener('refreshPage', handleRefresh)
+    return () => {
+      window.removeEventListener('refreshPage', handleRefresh)
+      // Cancel any pending request on unmount
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+    }
   }, [fetchItems])
+
+  // Cleanup debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current)
+      }
+    }
+  }, [])
 
   const handleSearchChange = (e) => {
     const value = e.target.value

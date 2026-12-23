@@ -93,11 +93,28 @@ export async function GET(request) {
     const isSvg = key.toLowerCase().endsWith('.svg') || contentType === 'image/svg+xml';
     const fileName = sanitizeContentDispositionFilename(key.split('/').pop() || 'gallery-asset');
 
+    // Allowlist of safe inline content types
+    const inlineSafeTypes = new Set([
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'image/gif',
+      'video/mp4',
+      'video/webm',
+      'application/pdf',
+    ]);
+
+    // Only allow inline for SVG and explicitly safe types; everything else is attachment + octet-stream
+    const isInlineSafe = isSvg || inlineSafeTypes.has(contentType);
+    const finalContentType = isInlineSafe ? contentType : 'application/octet-stream';
+    const disposition = isInlineSafe ? 'inline' : 'attachment';
+
     const baseHeaders = {
-      'Content-Type': isSvg ? 'image/svg+xml' : contentType,
-      'Content-Disposition': `${isSvg ? 'attachment' : 'inline'}; filename="${fileName}"`,
+      'Content-Type': finalContentType,
+      'Content-Disposition': `${disposition}; filename="${fileName}"`,
       'Cache-Control': 'private, max-age=3600',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'",
       'Accept-Ranges': 'bytes',
     };
 
@@ -106,28 +123,59 @@ export async function GET(request) {
       return new NextResponse(object.body, { status: 200, headers: baseHeaders });
     }
 
-    let bytes = object.size !== undefined ? null : await streamToBytes(object.body);
-    const totalSize = object.size ?? bytes?.byteLength ?? 0;
-    const range = parseRangeHeader(rangeHeader, totalSize);
-    if (!range || range.start >= totalSize || range.end >= totalSize || range.end < range.start) {
-      return new NextResponse('Range Not Satisfiable', {
-        status: 416,
-        headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
-      });
+    // Avoid buffering: only buffer if size is unavailable; don't consume object.body yet
+    let bytes = null;
+    const totalSize = object.size ?? 0;
+    
+    // Parse range; if size unknown, we'll need to fetch to determine actual size
+    let range = parseRangeHeader(rangeHeader, totalSize);
+    
+    // If size unknown or range invalid, fetch and retry
+    if (totalSize === 0 || !range) {
+      bytes = await streamToBytes(object.body);
+      const actualSize = bytes.byteLength;
+      range = parseRangeHeader(rangeHeader, actualSize);
+      
+      if (!range || range.start >= actualSize || range.end < range.start) {
+        return new NextResponse('Range Not Satisfiable', {
+          status: 416,
+          headers: { ...baseHeaders, 'Content-Range': `bytes */${actualSize}` },
+        });
+      }
+    } else {
+      // Size is known; clamp end to totalSize - 1 and validate
+      range.end = Math.min(range.end, totalSize - 1);
+      
+      if (range.start >= totalSize || range.end < range.start) {
+        return new NextResponse('Range Not Satisfiable', {
+          status: 416,
+          headers: { ...baseHeaders, 'Content-Range': `bytes */${totalSize}` },
+        });
+      }
     }
 
     const length = range.end - range.start + 1;
     let body;
+    
     try {
+      // Always use ranged get to avoid buffering; fallback only if it fails
       const ranged = await activeBucket.get(key, { range: { offset: range.start, length } });
       if (ranged?.body) {
         body = ranged.body;
       } else {
-        bytes = bytes ?? (await streamToBytes(object.body));
+        // Fallback: use pre-buffered bytes or buffer now
+        if (!bytes) {
+          bytes = await streamToBytes(object.body);
+        }
         body = bytes.slice(range.start, range.end + 1);
       }
     } catch {
-      bytes = bytes ?? (await streamToBytes(object.body));
+      // On error, use buffered bytes; cancel unused stream
+      if (!bytes) {
+        bytes = await streamToBytes(object.body);
+      } else if (object.body?.cancel) {
+        object.body.cancel().catch(() => {});
+      }
       body = bytes.slice(range.start, range.end + 1);
     }
 
@@ -135,7 +183,7 @@ export async function GET(request) {
       status: 206,
       headers: {
         ...baseHeaders,
-        'Content-Range': `bytes ${range.start}-${range.end}/${totalSize}`,
+        'Content-Range': `bytes ${range.start}-${range.end}/${totalSize || bytes.byteLength}`,
         'Content-Length': String(length),
       },
     });
