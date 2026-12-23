@@ -17,11 +17,15 @@ export async function POST(request) {
       action: 'approve',
       auditAction: 'approve_gallery_publication',
       note: cleanNote,
-      buildUpdateFields: (user, nowIso) => ({
-        gallery_status: 'approved',
-        gallery_approved_by: user?.id || null,
-        gallery_approved_at: nowIso,
-      }),
+      buildUpdateFields: (user, nowIso) => {
+        // Actor ID was already validated in processGalleryDecision
+        const actorId = user?.id || user?.userId;
+        return {
+          gallery_status: 'approved',
+          gallery_approved_by: actorId,
+          gallery_approved_at: nowIso,
+        };
+      },
     });
 
     if (result.errorResponse) return result.errorResponse;

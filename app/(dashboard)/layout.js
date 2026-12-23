@@ -59,7 +59,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const logger = new Logger('DashboardLayout');
 
@@ -389,27 +389,38 @@ export default function DashboardLayout({ children }) {
   }, [])
 
   // Auto-expand navigation when on a sub-page
+  // Use a ref to track the last path/tab we auto-expanded to avoid re-expanding on nav updates
+  const lastAutoExpandedRef = useRef(null)
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search)
       const hasTab = searchParams.has('tab')
+      const currentRouteId = `${pathname}:${searchParams.toString()}`
+
+      // Skip if we already auto-expanded for this route
+      if (lastAutoExpandedRef.current === currentRouteId) {
+        return
+      }
 
       if (hasTab) {
-        // Find the parent nav item that has this path
-        const parentItem = navigation.find(item =>
+        // Find the parent nav item that has this path (using initialNavigation to avoid stale objects)
+        const parentItem = initialNavigation.find(item =>
           item.subItems && pathname.startsWith(item.href)
         )
         if (parentItem && expandedNav?.href !== parentItem.href) {
           setExpandedNav(parentItem)
+          lastAutoExpandedRef.current = currentRouteId
         }
       } else if (pathname === '/approvals' || pathname === '/passports') {
-        const parentItem = navigation.find(item => item.href === pathname && item.subItems)
+        const parentItem = initialNavigation.find(item => item.href === pathname && item.subItems)
         if (parentItem && expandedNav?.href !== parentItem.href) {
           setExpandedNav(parentItem)
+          lastAutoExpandedRef.current = currentRouteId
         }
       }
     }
-  }, [pathname, currentUrl, navigation])
+  }, [pathname, currentUrl])
 
   // Fallback effect to ensure counts are fetched when navigating to approvals
   useEffect(() => {
@@ -499,7 +510,10 @@ export default function DashboardLayout({ children }) {
   }
 
   const canShowMenu = () => {
-    return pathname === '/passports'
+    if (pathname !== '/passports') return false
+    // Don't show menu when viewing gallery-publications tab
+    const tab = searchParams.get('tab')
+    return tab !== 'gallery-publications'
   }
 
   if (authPending || authError || !user) {

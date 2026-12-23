@@ -84,13 +84,13 @@ export default function PassportsPageEnhanced({ currentUser }) {
   const searchDebounceRef = useRef(null)
 
   useEffect(() => {
-    fetchUniversities()
-    fetchOverallStats()
-
-    // Only attach event listeners when viewing passports tab
+    // Only run passport data fetches when viewing passports tab
     if (activeTab !== 'passports') {
       return
     }
+
+    fetchUniversities()
+    fetchOverallStats()
 
     // Listen for refresh events from the layout
     const handleRefresh = () => {
@@ -112,8 +112,12 @@ export default function PassportsPageEnhanced({ currentUser }) {
   }, [activeTab])
 
   useEffect(() => {
+    // Only fetch passports when actively viewing the passports tab
+    if (activeTab !== 'passports') {
+      return
+    }
     fetchPassports()
-  }, [pagination.page, pagination.limit, filters])
+  }, [activeTab, pagination.page, pagination.limit, filters])
 
   const fetchUniversities = async () => {
     try {

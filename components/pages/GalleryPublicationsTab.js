@@ -64,17 +64,6 @@ function resolveGalleryAssetSrc(url) {
       return null
     }
     
-    // Allowlist of safe hostnames for direct external URLs
-    const allowedHosts = new Set([
-      'storage-sp.rareminds.in',
-      'skill-echosystem.r2.dev',
-      'skill-echosystem-dev.r2.dev',
-      window.location.hostname,
-    ])
-    
-    // Check if hostname matches allowlist
-    const isAllowedHost = allowedHosts.has(parsed.hostname)
-    
     // If it's one of our internal storage domains, proxy through the asset endpoint
     if (parsed.hostname === 'storage-sp.rareminds.in' || 
         parsed.hostname.endsWith('.r2.dev') ||
@@ -82,14 +71,40 @@ function resolveGalleryAssetSrc(url) {
       return `/api/gallery-publications/asset?url=${encodeURIComponent(url)}`
     }
     
-    // If it's not on the allowlist, reject it
-    if (!isAllowedHost) {
-      return null
-    }
-    
+    // For external URLs (e.g., demo videos, educational resources), allow direct access
     return url
   } catch {
     // If URL parsing fails, reject it
+    return null
+  }
+}
+
+function resolveDocumentUrl(url) {
+  if (!url || typeof url !== 'string') return null
+  
+  try {
+    const parsed = new URL(url, window.location.origin)
+    
+    // Only allow http: and https: protocols for security
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return null
+    }
+    
+    // Check if this is a valid gallery key (uploads/<uuid>/gallery/...)
+    const pathname = parsed.pathname;
+    const galleryKeyPattern = /^\/uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/gallery\/(projects|certificates)\//i;
+    
+    // If it's a gallery key, proxy through asset endpoint for consistent handling
+    if (galleryKeyPattern.test(pathname)) {
+      return `/api/gallery-publications/asset?url=${encodeURIComponent(url)}`
+    }
+    
+    // For non-gallery URLs (external credentials or internal storage), allow direct access
+    // This includes Coursera, Udacity, and other external credential URLs
+    // as well as internal storage URLs outside the gallery path
+    return url
+  } catch {
+    // If URL parsing fails, don't render the link
     return null
   }
 }
@@ -654,9 +669,9 @@ export default function GalleryPublicationsTab({ currentUser }) {
                           {selectedItem.contentDetails.issuer}
                         </p>
                       )}
-                      {selectedItem.contentDetails?.documentUrl && (
+                      {selectedItem.contentDetails?.documentUrl && resolveDocumentUrl(selectedItem.contentDetails.documentUrl) && (
                         <a
-                          href={resolveGalleryAssetSrc(selectedItem.contentDetails.documentUrl)}
+                          href={resolveDocumentUrl(selectedItem.contentDetails.documentUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-blue-600 hover:underline text-xs"

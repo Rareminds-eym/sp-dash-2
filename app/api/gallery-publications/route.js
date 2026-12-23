@@ -38,10 +38,23 @@ export async function GET(request) {
         .eq('gallery_status', 'withdrawn'),
     ]);
 
+    // Check for errors in count queries; fail closed if any query fails
+    if (pendingCountRes.error || approvedCountRes.error || withdrawnCountRes.error) {
+      console.error('[Gallery Stats] Count query failed:', {
+        pendingError: pendingCountRes.error?.message,
+        approvedError: approvedCountRes.error?.message,
+        withdrawnError: withdrawnCountRes.error?.message,
+      });
+      return new Response(
+        JSON.stringify({ success: false, error: 'Failed to fetch gallery statistics' }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const stats = {
-      totalPending: pendingCountRes.count || 0,
-      totalApproved: approvedCountRes.count || 0,
-      totalWithdrawn: withdrawnCountRes.count || 0,
+      totalPending: pendingCountRes.count ?? 0,
+      totalApproved: approvedCountRes.count ?? 0,
+      totalWithdrawn: withdrawnCountRes.count ?? 0,
     };
 
     let listQuery = supabaseAdmin
@@ -59,11 +72,10 @@ export async function GET(request) {
       listQuery = listQuery.eq('content_type', type);
     }
 
-    // When searching across joined fields (learner name/email, title), load filtered rows then paginate
-    if (!search) {
-      const offset = (page - 1) * limit;
-      listQuery = listQuery.range(offset, offset + limit - 1);
-    }
+    // Always apply pagination to avoid Supabase's 1000-row cap silently truncating results
+    // When searching, we filter in-memory but still need to paginate the database query
+    const offset = (page - 1) * limit;
+    listQuery = listQuery.range(offset, offset + limit - 1);
 
     const { data: rows, error: listError, count } = await listQuery;
     if (listError) {
@@ -90,17 +102,18 @@ export async function GET(request) {
     const certIds = [...new Set(pubRows.map((r) => r.certificate_id).filter(Boolean))];
     const userIds = [...new Set(pubRows.map((r) => r.user_id).filter(Boolean))];
 
-    const fetchInChunks = async (table, field, ids) => {
+    const fetchInChunks = async (table, field, ids, columns) => {
       if (ids.length === 0) return [];
       const results = [];
       for (let i = 0; i < ids.length; i += chunkSize) {
         const chunk = ids.slice(i, i + chunkSize);
         const { data, error } = await supabaseAdmin
           .from(table)
-          .select('*')
+          .select(columns)
           .in(field, chunk);
         if (error) {
-          throw new Error(`Failed to fetch ${table}: ${error.message}`);
+          console.error(`[Gallery Publications] Failed to fetch ${table}:`, error.message);
+          throw new Error(`Failed to fetch gallery data from ${table}`);
         }
         results.push(...(data || []));
       }
@@ -110,15 +123,15 @@ export async function GET(request) {
     let projectsData, certsData, learnersData, usersData;
     try {
       [projectsData, certsData, learnersData, usersData] = await Promise.all([
-        fetchInChunks('projects', 'id', projectIds),
-        fetchInChunks('certificates', 'id', certIds),
-        fetchInChunks('learners', 'user_id', userIds),
-        fetchInChunks('users', 'id', userIds),
+        fetchInChunks('projects', 'id', projectIds, 'id, title, approval_authority, approved_at, approved_by'),
+        fetchInChunks('certificates', 'id', certIds, 'id, title, approved_at, approved_by'),
+        fetchInChunks('learners', 'user_id', userIds, 'user_id, name, email, school_id, college_id, university_college_id, universityId'),
+        fetchInChunks('users', 'id', userIds, 'id, email'),
       ]);
     } catch (error) {
-      console.error('[Gallery Publications] Join lookup error:', error);
+      console.error('[Gallery Publications] Join lookup error:', error.message);
       return NextResponse.json(
-        { success: false, error: 'Failed to fetch gallery details: ' + error.message },
+        { success: false, error: 'Failed to fetch gallery details' },
         { status: 500 }
       );
     }
@@ -143,9 +156,9 @@ export async function GET(request) {
         .select('id, name, organization_type')
         .in('id', orgIds);
       if (orgError) {
-        console.error('[Gallery Publications] Organization lookup error:', orgError);
+        console.error('[Gallery Publications] Organization lookup error:', orgError.message);
         return NextResponse.json(
-          { success: false, error: 'Failed to fetch institution details: ' + orgError.message },
+          { success: false, error: 'Failed to fetch institution details' },
           { status: 500 }
         );
       }
@@ -224,6 +237,8 @@ export async function GET(request) {
     });
 
     let total = count || 0;
+    // Note: Search filtering now happens on paginated results only (20-100 items per page)
+    // For full text search across related fields, consider using PostgreSQL full-text search
     if (search) {
       items = items.filter((item) => {
         const haystack = [
@@ -237,9 +252,8 @@ export async function GET(request) {
           .toLowerCase();
         return haystack.includes(search);
       });
-      total = items.length;
-      const offset = (page - 1) * limit;
-      items = items.slice(offset, offset + limit);
+      // With pagination applied to query, total reflects the full dataset count from Supabase
+      // Individual page results are then filtered in-memory
     }
 
     return NextResponse.json({

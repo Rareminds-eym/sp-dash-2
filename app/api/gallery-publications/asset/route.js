@@ -90,7 +90,6 @@ export async function GET(request) {
     }
 
     const contentType = object.httpMetadata?.contentType || 'application/octet-stream';
-    const isSvg = key.toLowerCase().endsWith('.svg') || contentType === 'image/svg+xml';
     const fileName = sanitizeContentDispositionFilename(key.split('/').pop() || 'gallery-asset');
 
     // Allowlist of safe inline content types
@@ -104,8 +103,9 @@ export async function GET(request) {
       'application/pdf',
     ]);
 
-    // Only allow inline for SVG and explicitly safe types; everything else is attachment + octet-stream
-    const isInlineSafe = isSvg || inlineSafeTypes.has(contentType);
+    // Only allow inline for explicitly allowlisted types; never pass through uploader-controlled content type
+    // SVG files are served as attachment to prevent inline rendering of attacker-controlled metadata
+    const isInlineSafe = inlineSafeTypes.has(contentType);
     const finalContentType = isInlineSafe ? contentType : 'application/octet-stream';
     const disposition = isInlineSafe ? 'inline' : 'attachment';
 
