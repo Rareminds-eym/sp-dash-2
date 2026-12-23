@@ -81,22 +81,7 @@ const nextConfig = {
   async headers() {
     const isDev = process.env.NODE_ENV === 'development';
     
-    // Derive Supabase origin from environment variable
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-    let supabaseOrigin = '';
-    
-    try {
-      if (supabaseUrl) {
-        const url = new URL(supabaseUrl);
-        supabaseOrigin = url.origin;
-      }
-    } catch (e) {
-      console.warn('Invalid NEXT_PUBLIC_SUPABASE_URL:', supabaseUrl);
-    }
-    
-    // Build CSP connect-src based on environment
-    const connectSrc = supabaseOrigin ? `'self' ${supabaseOrigin}` : `'self'`;
-    
+    // The browser never connects to Supabase; all data goes through /api.
     return [
       {
         source: "/(.*)",
@@ -104,7 +89,7 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { 
             key: "Content-Security-Policy", 
-            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in${supabaseOrigin ? ` ${supabaseOrigin}` : ''}; connect-src ${connectSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`
+            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in; connect-src 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`
           },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

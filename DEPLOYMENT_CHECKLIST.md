@@ -47,17 +47,15 @@ npm run preview
 **Public Variables**:
 ```
 LTE_API_BASE_URL=https://lte.rareminds.in
-NEXT_PUBLIC_SUPABASE_URL=https://dpooleduinyyzxgrcwko.supabase.co
-SKILLPASSPORT_SUPABASE_URL=https://dpooleduinyyzxgrcwko.supabase.co
+SUPABASE_URL=https://dpooleduinyyzxgrcwko.supabase.co
 SSO_WORKER_URL=https://sso-api.dark-mode-d021.workers.dev
 ```
 
 **Secrets** (use `wrangler secret put`):
 ```bash
 wrangler secret put LTE_INTERNAL_SECRET
-wrangler secret put SUPABASE_SERVICE_ROLE_KEY --env production
-wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY --env production
-wrangler secret put SKILLPASSPORT_SERVICE_ROLE_KEY --env production
+wrangler secret put SUPABASE_SECRET_KEY --env production
+wrangler secret put SUPABASE_PUBLISHABLE_KEY --env production   # Zoho discovery gateway key only
 ```
 
 ### KV Namespaces
@@ -167,13 +165,13 @@ find app/api -name "route.js" -exec grep -L "export const runtime" {} \;
 2. Add Service Binding: SSO → sso-api → SsoWorker
 3. Redeploy
 
-### Issue: "SUPABASE_SERVICE_ROLE_KEY is not defined"
+### Issue: "SUPABASE_SECRET_KEY is not defined"
 
 **Symptom**: 500 errors on Supabase operations  
 **Cause**: Missing environment secrets  
 **Solution**:
 ```bash
-wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+wrangler secret put SUPABASE_SECRET_KEY
 # Paste the key when prompted
 ```
 
@@ -266,7 +264,7 @@ wrangler tail sp-dash-2 --status ok
 ## LTE catalog API cutover
 
 Deploy LTE Pages Functions before the dashboard. LTE keeps its existing
-SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and STORAGE_BUCKET binding. Configure
+SUPABASE_URL, SUPABASE_SECRET_KEY and STORAGE_BUCKET binding. Configure
 LTE_INTERNAL_SECRET (at least 32 characters) on LTE Pages and sp-dash with
 the same value; this also preserves the existing SkillPassport recovery export.
 Set LTE_API_BASE_URL to the production or preview LTE origin in the matching

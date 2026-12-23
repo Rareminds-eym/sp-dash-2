@@ -35,17 +35,9 @@ export function dashboardArguments(args) {
 
 /** Derive local infrastructure from the existing dashboard deployment, never a new service. */
 export function localDashboardConfig(infrastructure, canonicalServices, settings, { port, main, hostname = '127.0.0.1' }) {
-  const database = settings.SKILLPASSPORT_SUPABASE_URL || settings.NEXT_PUBLIC_SUPABASE_URL || settings.SUPABASE_URL;
-  const aliases = ['SKILLPASSPORT_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL']
-    .map(key => settings[key]).filter(Boolean);
-  if (!loopbackDatabase(database) || !aliases.every(loopbackDatabase))
-    throw new Error('Local BFF startup requires loopback database URLs in .env.local or .dev.vars. Remote databases are not supported by this launcher.');
-  const databaseIdentity = value => {
-    const url = new URL(value);
-    return `${url.protocol}//loopback:${url.port || (url.protocol === 'https:' ? '443' : '80')}`;
-  };
-  if (aliases.some(value => databaseIdentity(value) !== databaseIdentity(database)))
-    throw new Error('Conflicting local database URLs. Align the dashboard database settings before starting.');
+  const database = settings.SUPABASE_URL;
+  if (!loopbackDatabase(database))
+    throw new Error('Local BFF startup requires a loopback SUPABASE_URL in .env.local or .dev.vars. Remote databases are not supported by this launcher.');
   const proxyHost = ['::1', '::'].includes(hostname) ? '[::1]' : '127.0.0.1';
   const config = {
     name: infrastructure.name,
@@ -57,8 +49,7 @@ export function localDashboardConfig(infrastructure, canonicalServices, settings
     vars: {
       ...infrastructure.vars,
       ENVIRONMENT: 'development',
-      NEXT_PUBLIC_SUPABASE_URL: database,
-      SKILLPASSPORT_SUPABASE_URL: database,
+      SUPABASE_URL: database,
       SSO_WORKER_URL: 'http://127.0.0.1:8787',
       LOCAL_DASHBOARD_ORIGIN: `http://${proxyHost}:${port}`,
     },
@@ -71,7 +62,7 @@ export function localDashboardConfig(infrastructure, canonicalServices, settings
     ...(infrastructure.migrations ? { migrations: structuredClone(infrastructure.migrations) } : {}),
   };
   const variables = { ...settings, ENVIRONMENT: 'development',
-    NEXT_PUBLIC_SUPABASE_URL: database, SKILLPASSPORT_SUPABASE_URL: database,
+    SUPABASE_URL: database,
     LOCAL_DASHBOARD_ORIGIN: config.vars.LOCAL_DASHBOARD_ORIGIN };
   const proxy = { ...config, name: `${config.name}-ui-local`, queues: { producers: config.queues.producers } };
   if (proxy.durable_objects) proxy.durable_objects = { bindings: proxy.durable_objects.bindings.map(binding => ({

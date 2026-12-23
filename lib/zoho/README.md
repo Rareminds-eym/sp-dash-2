@@ -191,8 +191,8 @@ Apply the eight application migrations and four SSO authority/evidence/candidate
 the normal release process. The discovery migration provisions a NOLOGIN/NOINHERIT
 role and grants only the fixed staging entrypoints. A trusted project-compatible JWT
 issuer must supply a signed expiring role token via `ZOHO_DISCOVERY_DB_TOKEN`; do not
-put signing keys or tokens into the plan or source control. Configure the project anon
-key via `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then rotate the reader token before expiry.
+put signing keys or tokens into the plan or source control. Configure the project's
+publishable key via server-only `SUPABASE_PUBLISHABLE_KEY`, then rotate the reader token before expiry.
 The runtime refuses a missing, malformed, expired or service-role reader token and
 never substitutes the host's privileged key. Actual token signatures are checked by
 PostgREST, so readiness alone does not prove database access or migration installation.

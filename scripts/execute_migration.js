@@ -5,8 +5,8 @@ const path = require('path');
 // Load environment variables
 require('dotenv').config();
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY;
 
 if (!supabaseUrl || !supabaseServiceKey) {
   console.error('❌ Missing Supabase credentials in .env file');
@@ -55,7 +55,7 @@ async function executeSQLFile(filePath, stepName) {
     console.log('Supabase requires SQL migrations to be run through SQL Editor.');
     console.log('\nPlease follow these steps:');
     console.log(`1. Go to: ${supabaseUrl}/project/${supabaseUrl ? new URL(supabaseUrl).hostname.split('.')[0] : 'your-project-ref'}/sql`);
-    console.log('   (If this URL is incorrect, please set NEXT_PUBLIC_SUPABASE_URL in your environment variables)');
+    console.log('   (If this URL is incorrect, please set SUPABASE_URL in your environment variables)');
     console.log('2. Click "New Query"');
     console.log(`3. Copy contents of: ${filePath}`);
     console.log('4. Paste into SQL Editor');
@@ -64,7 +64,7 @@ async function executeSQLFile(filePath, stepName) {
     
     // Extract project reference from URL
     const projectRef = supabaseUrl ? new URL(supabaseUrl).hostname.split('.')[0] : 'your-project-ref';
-    console.log(`If the URL above is incorrect, please set NEXT_PUBLIC_SUPABASE_URL in your environment variables.`);
+    console.log(`If the URL above is incorrect, please set SUPABASE_URL in your environment variables.`);
     console.log(`Your project reference appears to be: ${projectRef}\n`);
     return false;
   }

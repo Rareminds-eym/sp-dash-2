@@ -4,7 +4,7 @@ import {createHmac} from 'node:crypto';
 import {localDiscoveryCredential,startLocalDiscoveryRenewal,needsLocalDiscoveryCredential} from '../lib/local-discovery-credential.mjs';
 const now=1700000000000,secret='synthetic-local-key';
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-const settings={NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:54321',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon'};
+const settings={SUPABASE_URL:'http://127.0.0.1:54321',SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture'};
 test('renews an expired local restricted reader, verifies it and never returns the signing key',async()=>{
  let request;
  const result=await localDiscoveryCredential({...settings,ZOHO_DISCOVERY_DB_TOKEN:'old'}, {now:()=>now,inspect:()=>({Config:{Env:['PGRST_JWT_SECRET='+secret]}}),fetcher:async(url,init)=>{request={url,init};return new Response('{}');}});

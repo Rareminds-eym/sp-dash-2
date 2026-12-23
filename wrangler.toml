@@ -15,8 +15,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport.rareminds.in"
 # SSO platform organization (seeded system org; same id in every environment).
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte.rareminds.in"
-NEXT_PUBLIC_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
+SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
 SSO_WORKER_URL = "https://sso-api.dark-mode-d021.workers.dev"
 
 # ============================================================================
@@ -24,10 +23,8 @@ SSO_WORKER_URL = "https://sso-api.dark-mode-d021.workers.dev"
 # ============================================================================
 # Run these commands to add the secrets:
 #   wrangler secret put LTE_INTERNAL_SECRET (same value on LTE Pages)
-#   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   wrangler secret put SUPABASE_SECRET_KEY (sb_secret_; the only application database credential)
 #   wrangler secret put COURSE_UPLOAD_WORKER_TOKEN
-#   wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY
-#   wrangler secret put SKILLPASSPORT_SERVICE_ROLE_KEY (optional, falls back to SUPABASE_SERVICE_ROLE_KEY)
 #   wrangler queues create course-management-uploads
 #   wrangler queues create course-management-uploads-dev
 # ============================================================================
@@ -105,8 +102,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
-NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
 SSO_WORKER_URL = "https://sso-api-dev.subashini.workers.dev"
 
 [[env.dev.services]]
@@ -168,8 +164,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
 # SSO platform organization (seeded system org; same id in every environment).
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
-NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
 SSO_WORKER_URL = "https://sso-api-dev.subashini.workers.dev"
 
 [[env.dev.previews.services]]
@@ -233,8 +228,7 @@ SKILLPASSPORT_API_URL = "https://skillpassport-qa.pages.dev"
 PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-qa.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
-NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
 SSO_WORKER_URL = "https://sso-api-qa.subashini.workers.dev"
 
 [[env.qa.services]]
@@ -378,12 +372,12 @@ dead_letter_queue = "zoho-recruit-approved-qa-dlq"
 # with ZOHO_TOKEN_ENCRYPTION_ACTIVE_KEY_ID. Keep old keys while tokens depend on them.
 # Discovery also requires:
 #   wrangler secret put ZOHO_DISCOVERY_DB_TOKEN --env qa
-#   wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY --env qa
+#   wrangler secret put SUPABASE_PUBLISHABLE_KEY --env qa (server-only sb_publishable_ key)
 # ZOHO_DISCOVERY_DB_TOKEN is a signed, expiring zoho_discovery role JWT.
 # Replace --env qa with --env dev for development; omit it for production.
 # OAuth callbacks and processing switches are code-owned in lib/zoho/config.js.
-# Discovery additionally uses NEXT_PUBLIC_SUPABASE_ANON_KEY as gateway API key.
-# It never falls back to the host service-role credential. Rotate the reader JWT
+# Discovery sends SUPABASE_PUBLISHABLE_KEY as the gateway API key and the reader JWT
+# for its role; it never uses the host secret key. Rotate the reader JWT
 # before expiry; readiness fails closed with less than a minute remaining.
 # Existing SkillPassport database secrets remain in the trusted host for admin/ledger operations.
 # No ZOHO_DISCOVERY / ZOHO_APPROVED_EXECUTOR service bindings or new Worker services.
