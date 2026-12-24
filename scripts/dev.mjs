@@ -8,6 +8,7 @@ import { unstable_readConfig } from 'wrangler';
 import { dashboardArguments, localDashboardConfig, serializeVariables, LOCAL_WORKER_PORT } from './lib/local-dashboard.mjs';
 import { localDiscoveryCredential, startLocalDiscoveryRenewal, needsLocalDiscoveryCredential } from './lib/local-discovery-credential.mjs';
 import { startLocalRecovery } from './lib/local-recovery.mjs';
+import { leftoverRuntimeGroups, recordRuntimeGroups, stopRuntimeGroups } from './lib/local-runtime.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const options = dashboardArguments(process.argv.slice(2));
@@ -27,6 +28,14 @@ async function available(port, hostname = '127.0.0.1') {
   });
   await new Promise(accept => server.close(accept));
 }
+const output = resolve(root, '.wrangler/local-dashboard');
+const runtimeFile = resolve(output, 'runtime.json');
+// A previous run that was killed or lost its terminal can leave its runtimes holding the ports.
+const leftover = leftoverRuntimeGroups(runtimeFile, root);
+if (leftover.length) {
+  console.log('Stopping sp-dash runtimes left running by a previous npm run dev.');
+  await stopRuntimeGroups(leftover);
+}
 await available(options.port, options.hostname);
 await available(LOCAL_WORKER_PORT);
 const dev = unstable_readConfig({ config: resolve(root, 'wrangler.toml'), env: 'dev' });
@@ -37,7 +46,6 @@ if (reader?.renewed) console.log('Renewed the restricted local discovery credent
 if (reader) console.log(`Local discovery credential expires ${new Date(reader.expiresAt).toLocaleString()}. The local supervisor renews it before expiry.`);
 const local = localDashboardConfig(dev, canonical.services, settings,
   { port: options.port, hostname: options.hostname, main: resolve(root, 'workers/local-dashboard.js') });
-const output = resolve(root, '.wrangler/local-dashboard');
 mkdirSync(output, { recursive: true, mode: 0o700 });
 for (const [filename, contents] of Object.entries({
   'worker.json': JSON.stringify(local.worker, null, 2),
@@ -70,7 +78,16 @@ function launch(script, args, env) {
   child.once('error', error => { console.error(error.message); stop(1); });
   child.once('exit', code => { if (!restarting) stop(code ?? 1); });
 }
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop(0));
+// SIGHUP: the terminal was closed. Runtimes run in their own process groups and would otherwise outlive this script.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => stop(0));
+// Crashes and unexpected exits skip stop(); never leave a runtime holding the ports.
+process.once('exit', () => {
+  for (const child of children) {
+    if (child.exitCode === null && child.signalCode === null) {
+      try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
+    }
+  }
+});
 console.log(`Starting sp-dash BFF and UI on http://localhost:${options.port}. Uses normal local settings; no migrations or deployments.`);
 console.log('Start the existing SSO/auth-sync services normally. Zoho remains approval-only and email-prohibited.');
 function startRuntimes() {
@@ -81,7 +98,7 @@ function startRuntimes() {
   stopRecovery = startLocalRecovery({ crons: local.worker.triggers.crons,
     origin: `http://127.0.0.1:${LOCAL_WORKER_PORT}`, onError: message => console.error(message),
     onSuccess: cron => console.log(`Local scheduled recovery completed (${cron}).`) });
-
+  recordRuntimeGroups(runtimeFile, children.map(child => child.pid));
 }
 startRuntimes();
 
