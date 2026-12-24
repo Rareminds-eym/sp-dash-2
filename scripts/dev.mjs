@@ -98,7 +98,7 @@ function startRuntimes() {
   stopRecovery = startLocalRecovery({ crons: local.worker.triggers.crons,
     origin: `http://127.0.0.1:${LOCAL_WORKER_PORT}`, onError: message => console.error(message),
     onSuccess: cron => console.log(`Local scheduled recovery completed (${cron}).`) });
-  recordRuntimeGroups(runtimeFile, children.map(child => child.pid));
+  recordRuntimeGroups(runtimeFile, process.pid, children.map(child => child.pid));
 }
 startRuntimes();
 

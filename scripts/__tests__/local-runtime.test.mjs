@@ -16,14 +16,24 @@ const table = [
 
 test('finds only recorded groups that still run this checkout', () => {
   const path = file();
-  recordRuntimeGroups(path, [500, 700, 800, 900]);
+  recordRuntimeGroups(path, 400, [500, 700, 800, 900]);
   assert.deepEqual(leftoverRuntimeGroups(path, root, () => table), [500]);
 });
 
 test('finds an orphaned workerd whose wrangler leader already exited', () => {
   const path = file();
-  recordRuntimeGroups(path, [500]);
+  recordRuntimeGroups(path, 400, [500]);
   assert.deepEqual(leftoverRuntimeGroups(path, root, () => table.filter(row => row.pid !== 500)), [500]);
+});
+
+test('never touches a session whose npm run dev is still running', () => {
+  const path = file();
+  recordRuntimeGroups(path, 400, [500]);
+  const live = [...table, { pid: 400, pgid: 390, command: 'node scripts/dev.mjs' }];
+  assert.deepEqual(leftoverRuntimeGroups(path, root, () => live), []);
+  // A reused supervisor PID running something else does not protect real leftovers.
+  const reused = [...table, { pid: 400, pgid: 400, command: '/usr/bin/vim' }];
+  assert.deepEqual(leftoverRuntimeGroups(path, root, () => reused), [500]);
 });
 
 test('returns nothing without a usable record', () => {

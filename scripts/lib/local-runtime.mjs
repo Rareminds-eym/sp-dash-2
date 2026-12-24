@@ -7,17 +7,22 @@ function processTable() {
     .map(([, pid, pgid, command]) => ({ pid: Number(pid), pgid: Number(pgid), command }));
 }
 
-/** Records the process groups npm run dev started, so a later run can stop them if this one dies abruptly. */
-export function recordRuntimeGroups(file, groups) {
-  writeFileSync(file, JSON.stringify({ groups }), { mode: 0o600 });
+/** Records this npm run dev and the process groups it started, so a later run can stop them if this one dies abruptly. */
+export function recordRuntimeGroups(file, supervisor, groups) {
+  writeFileSync(file, JSON.stringify({ supervisor, groups }), { mode: 0o600 });
 }
 
-/** Recorded groups that still run a command from this checkout; never another project's or a reused PID's process. */
+/**
+ * Groups left behind by an npm run dev that is no longer running: recorded groups that still run a command
+ * from this checkout. A live session is never touched; its own port check reports the conflict instead.
+ */
 export function leftoverRuntimeGroups(file, root, listProcesses = processTable) {
-  let groups;
-  try { groups = JSON.parse(readFileSync(file, 'utf8')).groups; } catch { return []; }
+  let record;
+  try { record = JSON.parse(readFileSync(file, 'utf8')); } catch { return []; }
+  const groups = record?.groups;
   if (!Array.isArray(groups)) return [];
   const rows = listProcesses();
+  if (rows.some(row => row.pid === record.supervisor && row.command.includes('scripts/dev.mjs'))) return [];
   return groups.filter(group => Number.isInteger(group) && group > 1
     && rows.some(row => row.pgid === group && row.command.includes(root)));
 }
