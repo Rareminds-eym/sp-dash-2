@@ -168,6 +168,14 @@ export default function SpDashSessionsPage() {
       groupType = 'program_section'
       groupKey = collegeSectionId
       detailLabel = sec ? `Sem ${sec.semester} - ${sec.section}` : 'Section'
+    } else if (pickerType === 'COL' && collegeProgId) {
+      setError('Please select a section for the chosen program, or clear the program filter.')
+      return
+    } else if (pickerType === 'COL' && collegeDeptId) {
+      const dept = orgAcademic?.departments?.find((d) => d.id === collegeDeptId)
+      groupType = 'department'
+      groupKey = collegeDeptId
+      detailLabel = dept ? `Dept: ${dept.name}` : 'Department'
     }
 
     if (selectedAudiences.some((a) => a.targetOrgId === orgIdToAdd && a.groupKey === groupKey)) return
