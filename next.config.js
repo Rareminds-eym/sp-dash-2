@@ -79,20 +79,9 @@ const nextConfig = {
     pagesBufferLength: 2,
   },
   async headers() {
-    const isDev = process.env.NODE_ENV === 'development';
-    // Derive Supabase and SkillPassport Connect room origins from environment variables
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+    // Derive SkillPassport Connect room origin from environment variable
     const connectUiUrl = process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL || 'https://skillpassport.rareminds.in';
-    let supabaseOrigin = '';
     let connectUiOrigin = '';
-
-    try {
-      if (supabaseUrl) {
-        supabaseOrigin = new URL(supabaseUrl).origin;
-      }
-    } catch (e) {
-      console.warn('Invalid NEXT_PUBLIC_SUPABASE_URL:', supabaseUrl);
-    }
 
     try {
       if (connectUiUrl) {
@@ -102,21 +91,26 @@ const nextConfig = {
       console.warn('Invalid NEXT_PUBLIC_SKILLPASSPORT_API_URL:', connectUiUrl);
     }
 
-    // Build CSP connect-src and frame-src based on environment
-    const connectSrc = supabaseOrigin ? `'self' ${supabaseOrigin}` : `'self'`;
     const frameSrc = connectUiOrigin ? `'self' ${connectUiOrigin}` : `'self'`;
     const mediaAllow = connectUiOrigin ? `self "${connectUiOrigin}"` : 'self';
+    const baseCsp = `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in; connect-src 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`;
+    const sessionsCsp = `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in; connect-src 'self'; frame-src ${frameSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`;
+
     return [
       {
         source: "/(.*)",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
-          {
-            key: "Content-Security-Policy",
-            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in${supabaseOrigin ? ` ${supabaseOrigin}` : ''}; connect-src ${connectSrc}; frame-src ${frameSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`
-          },
+          { key: "Content-Security-Policy", value: baseCsp },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), display-capture=(), geolocation=()" },
+        ],
+      },
+      {
+        source: "/sessions/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: sessionsCsp },
           { key: "Permissions-Policy", value: `camera=(${mediaAllow}), microphone=(${mediaAllow}), display-capture=(${mediaAllow}), geolocation=()` },
         ],
       },
