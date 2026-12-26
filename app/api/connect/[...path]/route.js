@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
-import { authenticateSSORequest } from '@/lib/middleware/sso-auth'
+import { requirePlatformAdmin } from '@/lib/platform-admin'
 
 const SKILLPASSPORT_BASE =
   process.env.SKILLPASSPORT_API_URL ||
@@ -8,9 +8,10 @@ const SKILLPASSPORT_BASE =
   'http://127.0.0.1:8788'
 
 const ALLOWED_ROLES = ['super_admin', 'platform_admin', 'rm_admin', 'sp2']
+const EMPTY_BODY_STATUSES = new Set([204, 205, 304])
 
 async function proxyConnect(request, context) {
-  const { error } = await authenticateSSORequest(request, ALLOWED_ROLES)
+  const { error } = await requirePlatformAdmin(request, ALLOWED_ROLES)
   if (error) return error
 
   const cookieStore = await cookies()
@@ -26,9 +27,44 @@ async function proxyConnect(request, context) {
   }
 
   const { path = [] } = await context.params
-  const subPath = Array.isArray(path) ? path.join('/') : String(path || '')
+  const rawSegments = Array.isArray(path) ? path : [String(path || '')]
+  const segments = rawSegments.map((s) => String(s || ''))
+  if (
+    segments.some(
+      (seg) =>
+        !seg ||
+        seg === '.' ||
+        seg === '..' ||
+        seg.includes('/') ||
+        seg.includes('\\') ||
+        /%2f|%5c/i.test(seg)
+    )
+  ) {
+    return NextResponse.json(
+      { success: false, error: { code: 'BAD_REQUEST', message: 'Invalid Connect path.' } },
+      { status: 400 }
+    )
+  }
+
+  const subPath = segments.join('/')
   const search = new URL(request.url).search
   const targetUrl = `${SKILLPASSPORT_BASE.replace(/\/+$/, '')}/api/connect/v1/${subPath}${search}`
+
+  let parsedTarget
+  try {
+    parsedTarget = new URL(targetUrl)
+  } catch {
+    return NextResponse.json(
+      { success: false, error: { code: 'BAD_REQUEST', message: 'Invalid Connect target URL.' } },
+      { status: 400 }
+    )
+  }
+  if (!parsedTarget.pathname.startsWith('/api/connect/v1/')) {
+    return NextResponse.json(
+      { success: false, error: { code: 'BAD_REQUEST', message: 'Invalid Connect path.' } },
+      { status: 400 }
+    )
+  }
 
   const headers = {
     'Content-Type': 'application/json',
@@ -39,9 +75,27 @@ async function proxyConnect(request, context) {
   const method = request.method.toUpperCase()
   const body = method === 'GET' || method === 'HEAD' ? undefined : await request.text()
 
-  const upstream = await fetch(targetUrl, { method, headers, body })
-  const text = await upstream.text()
+  let upstream
+  try {
+    upstream = await fetch(parsedTarget.toString(), {
+      method,
+      headers,
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(30_000),
+    })
+  } catch {
+    return NextResponse.json(
+      { success: false, error: { code: 'UPSTREAM_ERROR', message: 'Failed to reach Connect service.' } },
+      { status: 502 }
+    )
+  }
 
+  if (EMPTY_BODY_STATUSES.has(upstream.status)) {
+    return new NextResponse(null, { status: upstream.status })
+  }
+
+  const text = await upstream.text()
   return new NextResponse(text, {
     status: upstream.status,
     headers: { 'Content-Type': upstream.headers.get('Content-Type') || 'application/json' },

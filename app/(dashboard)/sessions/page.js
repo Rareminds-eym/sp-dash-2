@@ -623,6 +623,13 @@ export default function SpDashSessionsPage() {
 
       {roomModalUrl && (
         <div className="fixed inset-0 z-[9999] bg-slate-950">
+          <button
+            type="button"
+            onClick={() => setRoomModalUrl(null)}
+            className="absolute right-4 top-3 z-10 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            Close
+          </button>
           <iframe
             src={roomModalUrl}
             title="Live Connect Session"
