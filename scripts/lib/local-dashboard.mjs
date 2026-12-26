@@ -56,7 +56,12 @@ export function localDashboardConfig(infrastructure, canonicalServices, settings
     services: canonicalServices.map(service => ({ ...service, remote: false })),
     queues: structuredClone(infrastructure.queues),
     kv_namespaces: infrastructure.kv_namespaces.map(binding => ({ ...binding, remote: false })),
-    r2_buckets: infrastructure.r2_buckets.map(binding => ({ ...binding, remote: false })),
+    r2_buckets: [
+      ...infrastructure.r2_buckets.map(binding => ({ ...binding, remote: false })),
+      ...(!infrastructure.r2_buckets.some(binding => binding.bucket_name === 'skill-echosystem')
+        ? [{ binding: 'SKILLPASSPORT_LOCAL_ASSETS', bucket_name: 'skill-echosystem', remote: false }]
+        : []),
+    ],
     triggers: infrastructure.triggers,
     ...(infrastructure.durable_objects ? { durable_objects: structuredClone(infrastructure.durable_objects) } : {}),
     ...(infrastructure.migrations ? { migrations: structuredClone(infrastructure.migrations) } : {}),
