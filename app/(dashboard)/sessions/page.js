@@ -4,9 +4,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Video, Plus, RefreshCw, Play, Users } from 'lucide-react'
 
 const CONNECT_API_BASE = '/api/connect'
-const SKILLPASSPORT_UI_BASE = (
-  process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL || 'https://skillpassport.rareminds.in'
-).replace(/\/+$/, '')
 
 async function callConnectApi(path, options = {}) {
   const res = await fetch(`${CONNECT_API_BASE}${path}`, {
@@ -75,6 +72,7 @@ export default function SpDashSessionsPage() {
   const [creating, setCreating] = useState(false)
   const [attendanceModal, setAttendanceModal] = useState(null)
   const [roomModalUrl, setRoomModalUrl] = useState(null)
+  const [roomUiOrigin, setRoomUiOrigin] = useState('')
 
   const loadSessions = useCallback(async () => {
     setLoading(true)
@@ -103,22 +101,17 @@ export default function SpDashSessionsPage() {
   }, [loadSessions])
 
   useEffect(() => {
-    let expectedOrigin = ''
-    try {
-      expectedOrigin = new URL(SKILLPASSPORT_UI_BASE).origin
-    } catch {
-      expectedOrigin = ''
-    }
     const onMsg = (event) => {
-      if (!expectedOrigin || event.origin !== expectedOrigin) return
+      if (!roomUiOrigin || event.origin !== roomUiOrigin) return
       if (event.data?.type === 'CONNECT_ROOM_CLOSED') {
         setRoomModalUrl(null)
+        setRoomUiOrigin('')
         if (event.data?.ended) loadSessions()
       }
     }
     window.addEventListener('message', onMsg)
     return () => window.removeEventListener('message', onMsg)
-  }, [loadSessions])
+  }, [loadSessions, roomUiOrigin])
 
   const filteredOrgs = organizations.filter((o) => {
     const typeInfo = AUDIENCE_TYPES.find((t) => t.actor === pickerType)
@@ -262,8 +255,13 @@ export default function SpDashSessionsPage() {
     setError(null)
     try {
       const joinData = await callConnectApi(`/sessions/${session.id}/join`, { method: 'POST' })
+      const baseUrl = (joinData?.roomUiBaseUrl || process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL || '').replace(/\/+$/, '')
+      if (!baseUrl) {
+        throw new Error('Connect room URL is not configured.')
+      }
+      setRoomUiOrigin(new URL(baseUrl).origin)
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ title: session.title, joinData }))))
-      setRoomModalUrl(`${SKILLPASSPORT_UI_BASE}/connect-room#data=${encoded}`)
+      setRoomModalUrl(`${baseUrl}/connect-room#data=${encoded}`)
     } catch (err) {
       setError(err.message || 'Failed to join session')
     } finally {

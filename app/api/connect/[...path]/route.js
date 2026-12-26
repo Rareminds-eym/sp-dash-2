@@ -106,6 +106,18 @@ async function proxyConnect(request, context) {
     )
   }
 
+  if (method === 'POST' && subPath.endsWith('/join') && upstream.ok) {
+    try {
+      const parsed = JSON.parse(text)
+      if (parsed && parsed.data && typeof parsed.data === 'object') {
+        parsed.data.roomUiBaseUrl = parsedTarget.origin
+        text = JSON.stringify(parsed)
+      }
+    } catch {
+      // Keep original response text if not JSON
+    }
+  }
+
   return new NextResponse(text, {
     status: upstream.status,
     headers: {

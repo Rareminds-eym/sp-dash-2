@@ -79,8 +79,11 @@ const nextConfig = {
     pagesBufferLength: 2,
   },
   async headers() {
-    // Derive SkillPassport Connect room origin from environment variable
-    const connectUiUrl = process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL || 'https://skillpassport.rareminds.in';
+    // Derive SkillPassport Connect room origin from environment variable (no hardcoded fallback)
+    const connectUiUrl =
+      process.env.SKILLPASSPORT_API_URL ||
+      process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL ||
+      '';
     let connectUiOrigin = '';
 
     try {
