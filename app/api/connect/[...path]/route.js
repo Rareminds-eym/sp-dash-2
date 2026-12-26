@@ -5,12 +5,19 @@ import { requirePlatformAdmin } from '@/lib/platform-admin'
 const SKILLPASSPORT_BASE =
   process.env.SKILLPASSPORT_API_URL ||
   process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL ||
-  'http://127.0.0.1:8788'
+  (process.env.NODE_ENV === 'production' ? '' : 'http://127.0.0.1:8788')
 
 const ALLOWED_ROLES = ['super_admin', 'platform_admin', 'rm_admin', 'sp2']
 const EMPTY_BODY_STATUSES = new Set([204, 205, 304])
 
 async function proxyConnect(request, context) {
+  if (!SKILLPASSPORT_BASE) {
+    return NextResponse.json(
+      { success: false, error: { code: 'CONNECT_NOT_CONFIGURED', message: 'Connect API URL is not configured.' } },
+      { status: 503 }
+    )
+  }
+
   const { error } = await requirePlatformAdmin(request, ALLOWED_ROLES)
   if (error) return error
 

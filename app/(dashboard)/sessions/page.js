@@ -17,8 +17,8 @@ async function callConnectApi(path, options = {}) {
       ...(options.headers || {}),
     },
   })
-  const json = await res.json()
-  if (!res.ok || json.success === false) {
+  const json = await res.json().catch(() => null)
+  if (!res.ok || !json || json.success === false) {
     throw new Error(json?.error?.message || `Request failed (${res.status})`)
   }
   return json.data
@@ -50,6 +50,7 @@ export default function SpDashSessionsPage() {
   const [sessions, setSessions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [busySessionId, setBusySessionId] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
 
   const [mode, setMode] = useState('webinar')
@@ -101,7 +102,14 @@ export default function SpDashSessionsPage() {
   }, [loadSessions])
 
   useEffect(() => {
+    let expectedOrigin = ''
+    try {
+      expectedOrigin = new URL(SKILLPASSPORT_UI_BASE).origin
+    } catch {
+      expectedOrigin = ''
+    }
     const onMsg = (event) => {
+      if (!expectedOrigin || event.origin !== expectedOrigin) return
       if (event.data?.type === 'CONNECT_ROOM_CLOSED') {
         setRoomModalUrl(null)
         if (event.data?.ended) loadSessions()
@@ -226,16 +234,22 @@ export default function SpDashSessionsPage() {
   }
 
   const handleStart = async (sessionId) => {
+    if (busySessionId) return
+    setBusySessionId(sessionId)
     setError(null)
     try {
       await callConnectApi(`/sessions/${sessionId}/start`, { method: 'POST' })
       await loadSessions()
     } catch (err) {
       setError(err.message || 'Failed to start session')
+    } finally {
+      setBusySessionId(null)
     }
   }
 
   const handleJoin = async (session) => {
+    if (busySessionId) return
+    setBusySessionId(session.id)
     setError(null)
     try {
       const joinData = await callConnectApi(`/sessions/${session.id}/join`, { method: 'POST' })
@@ -243,16 +257,22 @@ export default function SpDashSessionsPage() {
       setRoomModalUrl(`${SKILLPASSPORT_UI_BASE}/connect-room#data=${encoded}`)
     } catch (err) {
       setError(err.message || 'Failed to join session')
+    } finally {
+      setBusySessionId(null)
     }
   }
 
   const handleEnd = async (sessionId) => {
+    if (busySessionId) return
+    setBusySessionId(sessionId)
     setError(null)
     try {
       await callConnectApi(`/sessions/${sessionId}/end`, { method: 'POST' })
       await loadSessions()
     } catch (err) {
       setError(err.message || 'Failed to end session')
+    } finally {
+      setBusySessionId(null)
     }
   }
 
@@ -584,8 +604,9 @@ export default function SpDashSessionsPage() {
                 {s.state === 'scheduled' && (
                   <button
                     type="button"
+                    disabled={busySessionId === s.id}
                     onClick={() => handleStart(s.id)}
-                    className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                    className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <Play className="h-3.5 w-3.5" /> Start Room
                   </button>
@@ -594,15 +615,17 @@ export default function SpDashSessionsPage() {
                   <>
                     <button
                       type="button"
+                      disabled={busySessionId === s.id}
                       onClick={() => handleJoin(s)}
-                      className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                      className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >
                       <Video className="h-3.5 w-3.5" /> Join Room
                     </button>
                     <button
                       type="button"
+                      disabled={busySessionId === s.id}
                       onClick={() => handleEnd(s.id)}
-                      className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-medium text-white hover:bg-rose-700"
+                      className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
                     >
                       End Room
                     </button>
