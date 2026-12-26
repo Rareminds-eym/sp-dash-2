@@ -19,7 +19,8 @@ async function callConnectApi(path, options = {}) {
   })
   const json = await res.json().catch(() => null)
   if (!res.ok || !json || json.success === false) {
-    throw new Error(json?.error?.message || `Request failed (${res.status})`)
+    const errMsg = json?.error?.message || (typeof json?.error === 'string' ? json.error : null)
+    throw new Error(errMsg || `Request failed (${res.status})`)
   }
   return json.data
 }

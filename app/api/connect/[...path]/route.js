@@ -83,6 +83,7 @@ async function proxyConnect(request, context) {
   const body = method === 'GET' || method === 'HEAD' ? undefined : await request.text()
 
   let upstream
+  let text = ''
   try {
     upstream = await fetch(parsedTarget.toString(), {
       method,
@@ -91,6 +92,13 @@ async function proxyConnect(request, context) {
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
     })
+    if (EMPTY_BODY_STATUSES.has(upstream.status)) {
+      return new NextResponse(null, {
+        status: upstream.status,
+        headers: { 'Cache-Control': 'private, no-store' },
+      })
+    }
+    text = await upstream.text()
   } catch {
     return NextResponse.json(
       { success: false, error: { code: 'UPSTREAM_ERROR', message: 'Failed to reach Connect service.' } },
@@ -98,14 +106,12 @@ async function proxyConnect(request, context) {
     )
   }
 
-  if (EMPTY_BODY_STATUSES.has(upstream.status)) {
-    return new NextResponse(null, { status: upstream.status })
-  }
-
-  const text = await upstream.text()
   return new NextResponse(text, {
     status: upstream.status,
-    headers: { 'Content-Type': upstream.headers.get('Content-Type') || 'application/json' },
+    headers: {
+      'Content-Type': upstream.headers.get('Content-Type') || 'application/json',
+      'Cache-Control': 'private, no-store',
+    },
   })
 }
 
