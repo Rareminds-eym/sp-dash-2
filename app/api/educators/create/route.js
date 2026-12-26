@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { PLATFORM_ORG_ID, requireEducatorAdmin } from '@/lib/educator-admin';
+import { requireEducatorAdmin } from '@/lib/educator-admin';
+import { platformOrgId } from '@/lib/platform-org';
 import { educatorLoginUrl } from '@/lib/educator-onboarding';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { EducatorProvisioningError, provisionEducator } from '@/lib/services/educator-provisioning';
@@ -9,7 +10,7 @@ import { EducatorProvisioningError, provisionEducator } from '@/lib/services/edu
 const optionalText = z.string().trim().max(255).nullable().optional();
 const inputSchema = z.object({
   requestId: z.string().uuid(), email: z.string().trim().email().max(254),
-  org_id: z.literal(PLATFORM_ORG_ID),
+  org_id: z.string().uuid(),
   user_metadata: z.object({
     firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100),
     employeeId: optionalText, phone: optionalText, platformRole: optionalText,
@@ -31,7 +32,11 @@ export async function POST(request) {
   const auth = await requireEducatorAdmin(request);
   if (auth.error) return auth.error;
   let input;
-  try { input = inputSchema.parse(await request.json()); }
+  try {
+    input = inputSchema.parse(await request.json());
+    // Platform trainers only: the creation reference must target the configured platform org.
+    if (input.org_id.toLowerCase() !== platformOrgId()) throw new Error('Not the platform organization');
+  }
   catch { return NextResponse.json({ error: 'Invalid educator details or creation reference' }, { status: 400 }); }
   try {
     const { env } = await getCloudflareContext({ async: true });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fixture = vi.hoisted(() => ({ guard: vi.fn(), provision: vi.fn(), env: {} as any }));
-vi.mock('@/lib/educator-admin', () => ({ PLATFORM_ORG_ID: '00000000-0000-0000-0000-000000000001', requireEducatorAdmin: fixture.guard }));
+vi.mock('@/lib/educator-admin', () => ({ requireEducatorAdmin: fixture.guard }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: async () => ({ env: fixture.env }) }));
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: {} }));
 vi.mock('@/lib/services/educator-provisioning', () => ({ provisionEducator: fixture.provision,

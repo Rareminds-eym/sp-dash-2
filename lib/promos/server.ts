@@ -7,8 +7,8 @@ import { eligiblePlans, type PromoPlan } from './model';
 
 export function promoDatabase(env: Record<string, unknown>) {
   const config = skillpassportDbConfig(env);
-  if (!config.SUPABASE_URL || !config.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Application database is unavailable');
-  return createClient(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false },
+  if (!config.SUPABASE_URL || !config.SUPABASE_SECRET_KEY) throw new Error('Application database is unavailable');
+  return createClient(config.SUPABASE_URL, config.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: (input, init = {}) => fetch(input, { ...init, signal: AbortSignal.timeout(15000) }) } });
 }
 export async function publishedPromoPlans(request: Request): Promise<PromoPlan[]> {

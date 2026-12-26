@@ -32,7 +32,7 @@ Choose **Export Excel** to download all campaign redemptions, not just the visib
 
 ## Configuration
 
-Use the existing application database configuration (`SKILLPASSPORT_SUPABASE_URL` and `SKILLPASSPORT_SERVICE_ROLE_KEY`, or existing application aliases), plus the existing SSO service binding. Never expose the service-role key in a `NEXT_PUBLIC_*` setting.
+Use the application database configuration (`SUPABASE_URL` and `SUPABASE_SECRET_KEY`), plus the existing SSO service binding. Never expose the service-role key in a `NEXT_PUBLIC_*` setting.
 
 `SKILLPASSPORT_API_URL` must be the explicit SkillPassport owner origin, with no path/trailing slash. Local development uses `http://127.0.0.1:8788`; start the existing SkillPassport and SSO workers, then run `npm run dev` for sp-dash. Restart sp-dash after changing local environment values. Deployed environments require their corresponding HTTPS owner origin.
 

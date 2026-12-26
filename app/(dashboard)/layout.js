@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
+  Award,
   BarChart3,
   BookOpen,
   Brain,
@@ -39,6 +40,7 @@ import {
   GraduationCap,
   Handshake,
   History,
+  Image as ImageIcon,
   IndianRupee,
   LayoutDashboard,
   LogOut,
@@ -58,7 +60,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const logger = new Logger('DashboardLayout');
 
@@ -68,7 +70,15 @@ const initialNavigation = [
   { name: 'LTE Course Upload', icon: Upload, href: '/lte-course-upload' },
   { name: 'Admin Management', icon: Shield, href: '/users' },
   { name: 'Course Management', icon: GraduationCap, href: '/course-management' },
-  { name: 'Verification Center', icon: FileText, href: '/passports' },
+  {
+    name: 'Verification Center',
+    icon: FileText,
+    href: '/passports',
+    subItems: [
+      { name: 'Passports', href: '/passports?tab=passports', icon: Award },
+      { name: 'Gallery Publications', href: '/passports?tab=gallery-publications', icon: ImageIcon },
+    ]
+  },
   { name: 'Recruiter Management', icon: Briefcase, href: '/recruiters' },
   { name: 'Educator Management', icon: GraduationCap, href: '/educators' },
   { name: 'Online Sessions', icon: Video, href: '/sessions' },
@@ -381,28 +391,41 @@ export default function DashboardLayout({ children }) {
   }, [])
 
   // Auto-expand navigation when on a sub-page
+  // Use a ref to track the last path/tab we auto-expanded to avoid re-expanding on nav updates
+  const lastAutoExpandedRef = useRef(null)
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search)
       const hasTab = searchParams.has('tab')
+      const currentRouteId = `${pathname}:${searchParams.toString()}`
+
+      // Skip if we already auto-expanded for this route
+      if (lastAutoExpandedRef.current === currentRouteId) {
+        return
+      }
 
       if (hasTab) {
-        // Find the parent nav item that has this path
-        const parentItem = navigation.find(item =>
+        // Find the parent nav item that has this path (using initialNavigation to avoid stale objects)
+        const parentItem = initialNavigation.find(item =>
           item.subItems && pathname.startsWith(item.href)
         )
         if (parentItem && expandedNav?.href !== parentItem.href) {
           setExpandedNav(parentItem)
+          lastAutoExpandedRef.current = currentRouteId
         }
-      } else if (pathname === '/approvals') {
-        // If we're on the main approvals page, expand the Approval Center menu
-        const approvalCenterItem = navigation.find(item => item.name === 'Approval Center')
-        if (approvalCenterItem && expandedNav?.href !== approvalCenterItem.href) {
-          setExpandedNav(approvalCenterItem)
+      } else if (pathname === '/approvals' || pathname === '/passports') {
+        const parentItem = initialNavigation.find(item => item.href === pathname && item.subItems)
+        if (parentItem && expandedNav?.href !== parentItem.href) {
+          setExpandedNav(parentItem)
+          lastAutoExpandedRef.current = currentRouteId
         }
+      } else {
+        // Clear the ref when on a path with no sub-nav
+        lastAutoExpandedRef.current = null
       }
     }
-  }, [pathname, currentUrl, navigation])
+  }, [pathname, currentUrl, expandedNav])
 
   // Fallback effect to ensure counts are fetched when navigating to approvals
   useEffect(() => {
@@ -492,7 +515,10 @@ export default function DashboardLayout({ children }) {
   }
 
   const canShowMenu = () => {
-    return pathname === '/passports'
+    if (pathname !== '/passports') return false
+    // Don't show menu when viewing gallery-publications tab
+    const tab = searchParams.get('tab')
+    return tab !== 'gallery-publications'
   }
 
   if (authPending || authError || !user) {
@@ -779,8 +805,8 @@ export default function DashboardLayout({ children }) {
 
                             if (currentTab === targetTab) {
                               isActive = true
-                            } else if (!currentTab && targetTab === 'universities') {
-                              // Default to universities tab if no tab specified
+                            } else if (!currentTab && (targetTab === 'universities' || targetTab === 'passports')) {
+                              // Default tab when no ?tab= query param is specified
                               isActive = true
                             }
                           }

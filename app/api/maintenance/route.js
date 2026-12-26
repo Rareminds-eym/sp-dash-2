@@ -2,15 +2,14 @@ import { NextResponse } from 'next/server'
 import { authenticateSSORequest } from '@/lib/middleware/sso-auth'
 
 
-const SUPABASE_URL = process.env.SKILLPASSPORT_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-const SERVICE_KEY = process.env.SKILLPASSPORT_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+import { skillpassportDbConfig } from '@/lib/skillpassport-db-config'
+const { SUPABASE_URL, SUPABASE_SECRET_KEY } = skillpassportDbConfig(process.env)
 
 async function upsertConfig(key, value) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/app_config?on_conflict=key`, {
     method: 'POST',
     headers: {
-      'apikey': SERVICE_KEY,
-      'Authorization': `Bearer ${SERVICE_KEY}`,
+      'apikey': SUPABASE_SECRET_KEY,
       'Content-Type': 'application/json',
       'Prefer': 'resolution=merge-duplicates',
     },
@@ -26,8 +25,7 @@ async function deleteConfig(key) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/app_config?key=eq.${key}`, {
     method: 'DELETE',
     headers: {
-      'apikey': SERVICE_KEY,
-      'Authorization': `Bearer ${SERVICE_KEY}`,
+      'apikey': SUPABASE_SECRET_KEY,
     },
   })
   if (!res.ok) {
@@ -84,7 +82,7 @@ export async function PUT(request) {
     const { getCloudflareContext } = await import('@opennextjs/cloudflare')
     const { env, ctx } = await getCloudflareContext({ async: true })
 
-    if (!SUPABASE_URL || !SERVICE_KEY) {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
       return NextResponse.json(
         { error: 'Supabase credentials not configured' },
         { status: 500 }
@@ -127,7 +125,7 @@ export async function POST(request) {
     const { getCloudflareContext } = await import('@opennextjs/cloudflare')
     const { env, ctx } = await getCloudflareContext({ async: true })
 
-    if (!SUPABASE_URL || !SERVICE_KEY) {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
       return NextResponse.json(
         { error: 'Supabase credentials not configured' },
         { status: 500 }
@@ -172,7 +170,7 @@ export async function GET(request) {
     const { error: authError } = await authenticateSSORequest(request, ['super_admin'])
     if (authError) return authError
 
-    if (!SUPABASE_URL || !SERVICE_KEY) {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
       return NextResponse.json(
         { error: 'Supabase credentials not configured' },
         { status: 500 }
@@ -181,8 +179,7 @@ export async function GET(request) {
 
     const res = await fetch(`${SUPABASE_URL}/rest/v1/app_config?key=in.(maintenance_mode,maintenance_bypass_token)`, {
       headers: {
-        'apikey': SERVICE_KEY,
-        'Authorization': `Bearer ${SERVICE_KEY}`,
+        'apikey': SUPABASE_SECRET_KEY,
       },
     })
 

@@ -10,14 +10,14 @@ export async function localDiscoveryCredential(settings, {
   inspect = () => JSON.parse(execFileSync('docker', ['inspect', 'supabase_rest_skillpassport'], { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }))[0],
   fetcher = fetch,
 } = {}) {
-  const urls = ['SKILLPASSPORT_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_URL','SUPABASE_URL'].map(key => settings[key]).filter(Boolean);
+  const urls = [settings.SUPABASE_URL].filter(Boolean);
   if (!urls.length || !urls.every(loopbackDatabase)) throw new Error('Reader credential renewal requires local database URLs.');
   const existing = settings.ZOHO_DISCOVERY_DB_TOKEN;
   const issued = Math.floor(now()/1000);
   try {
     const claims = JSON.parse(Buffer.from(existing.split('.')[1], 'base64url'));
     if (claims.role === 'zoho_discovery' && Number.isSafeInteger(claims.exp) && claims.exp > issued + day) {
-      const response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.NEXT_PUBLIC_SUPABASE_ANON_KEY,Authorization:`Bearer ${existing}`},signal:AbortSignal.timeout(10000)});
+      const response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.SUPABASE_SECRET_KEY,Authorization:`Bearer ${existing}`},signal:AbortSignal.timeout(10000)});
       await response.body?.cancel();
       if (response.ok) return { token: existing, renewed: false, expiresAt: claims.exp * 1000 };
     }
@@ -37,10 +37,10 @@ export async function localDiscoveryCredential(settings, {
   const unsigned = encode({alg:'HS256',typ:'JWT',...(kid ? {kid} : {})})+'.'+encode({role:'zoho_discovery',iat:issued,exp:expires});
   const token = unsigned+'.'+createHmac('sha256',secret).update(unsigned).digest('base64url');
   let response;
-  try { response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.NEXT_PUBLIC_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(10000)}); }
+  try { response = await fetcher(new URL('/rest/v1/', urls[0]), {redirect:'manual',headers:{apikey:settings.SUPABASE_SECRET_KEY,Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(10000)}); }
   catch { throw new Error('Local reader credential verification could not reach Supabase.'); }
   await response.body?.cancel();
-  if (!response.ok) throw new Error('Local reader credential verification failed. Check local database and anonymous-key settings.');
+  if (!response.ok) throw new Error('Local reader credential verification failed. Check the local database, SUPABASE_SECRET_KEY and the zoho_discovery role grant.');
   return {token,renewed:true,expiresAt:expires*1000};
 }
 

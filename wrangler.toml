@@ -12,9 +12,10 @@ keep_names = false
 [vars]
 ENVIRONMENT = "production"
 SKILLPASSPORT_API_URL = "https://skillpassport.rareminds.in"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte.rareminds.in"
-NEXT_PUBLIC_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
+SUPABASE_URL = "https://dpooleduinyyzxgrcwko.supabase.co"
 SSO_WORKER_URL = "https://sso-api.dark-mode-d021.workers.dev"
 
 # ============================================================================
@@ -22,10 +23,8 @@ SSO_WORKER_URL = "https://sso-api.dark-mode-d021.workers.dev"
 # ============================================================================
 # Run these commands to add the secrets:
 #   wrangler secret put LTE_INTERNAL_SECRET (same value on LTE Pages)
-#   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   wrangler secret put SUPABASE_SECRET_KEY (sb_secret_; the only application database credential)
 #   wrangler secret put COURSE_UPLOAD_WORKER_TOKEN
-#   wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY
-#   wrangler secret put SKILLPASSPORT_SERVICE_ROLE_KEY (optional, falls back to SUPABASE_SERVICE_ROLE_KEY)
 #   wrangler queues create course-management-uploads
 #   wrangler queues create course-management-uploads-dev
 # ============================================================================
@@ -91,7 +90,7 @@ binding = "SKILLPASSPORT_ASSETS"
 bucket_name = "skill-echosystem"
 
 [env.dev]
-name = "sp-dash-2"
+name = "sp-dash-2-dev"
 compatibility_date = "2026-09-24"
 workers_dev = true
 preview_urls = true
@@ -99,10 +98,11 @@ preview_urls = true
 [env.dev.vars]
 ENVIRONMENT = "development"
 SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
-NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://sp-dev.db.rareminds.in"
 SSO_WORKER_URL = "https://sso-api-dev.subashini.workers.dev"
 
 [[env.dev.services]]
@@ -112,7 +112,7 @@ entrypoint = "SsoWorker"
 
 [[env.dev.services]]
 binding = "WORKER_SELF_REFERENCE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 
 [[env.dev.queues.producers]]
 binding = "MAINTENANCE_EVENTS_QUEUE"
@@ -161,9 +161,10 @@ bucket_name = "skill-echosystem-dev"
 [env.dev.previews.vars]
 ENVIRONMENT = "preview"
 SKILLPASSPORT_API_URL = "https://skillpassport-dev-bcp.pages.dev"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-dev-b42.pages.dev"
-NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://sp-dev.db.rareminds.in"
 SSO_WORKER_URL = "https://sso-api-dev.subashini.workers.dev"
 
 [[env.dev.previews.services]]
@@ -173,7 +174,7 @@ entrypoint = "SsoWorker"
 
 [[env.dev.previews.services]]
 binding = "WORKER_SELF_REFERENCE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 
 [[env.dev.previews.queues.producers]]
 binding = "MAINTENANCE_EVENTS_QUEUE"
@@ -204,11 +205,11 @@ binding = "SKILLPASSPORT_ASSETS"
 bucket_name = "skill-echosystem-dev"
 
 # ============================================================================
-# QA: same database as dev, separate Worker/services/queues/storage/rate limits.
+# QA: environment-specific application database, Worker, services, queues and storage.
 # Create course-management-uploads-qa and lte-asset-validation-qa if missing.
 # Ensure lte-qa and skill-echosystem-qa R2 buckets exist.
 # RATE_LIMIT_KV below currently shares the dev namespace; use a separate ID for isolated QA limits.
-# Add the same database credentials as dev as secrets with --env qa;
+# Add matching QA database credentials as secrets with --env qa;
 # use the QA LTE_INTERNAL_SECRET and QA COURSE_UPLOAD_WORKER_TOKEN.
 # Secrets are not inherited from dev. Do not deploy until placeholders are replaced.
 # ============================================================================
@@ -218,15 +219,16 @@ account_id = "d10c2b1a3d702c710a036bc5a6d0902e"
 name = "sp-dash-2-qa"
 compatibility_date = "2026-09-24"
 workers_dev = true
-preview_urls = false
+preview_urls = true
 
 [env.qa.vars]
 ENVIRONMENT = "qa"
 SKILLPASSPORT_API_URL = "https://skillpassport-qa.pages.dev"
+# SSO platform organization (seeded system org; same id in every environment).
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
 LTE_API_BASE_URL = "https://lte-qa.pages.dev"
 # Local development: LTE_API_BASE_URL=http://localhost:8789
-NEXT_PUBLIC_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
-SKILLPASSPORT_SUPABASE_URL = "https://qidmndjtlbajwswufghf.supabase.co"
+SUPABASE_URL = "https://sp-qa.db.rareminds.in"
 SSO_WORKER_URL = "https://sso-api-qa.subashini.workers.dev"
 
 [[env.qa.services]]
@@ -370,12 +372,11 @@ dead_letter_queue = "zoho-recruit-approved-qa-dlq"
 # with ZOHO_TOKEN_ENCRYPTION_ACTIVE_KEY_ID. Keep old keys while tokens depend on them.
 # Discovery also requires:
 #   wrangler secret put ZOHO_DISCOVERY_DB_TOKEN --env qa
-#   wrangler secret put NEXT_PUBLIC_SUPABASE_ANON_KEY --env qa
 # ZOHO_DISCOVERY_DB_TOKEN is a signed, expiring zoho_discovery role JWT.
 # Replace --env qa with --env dev for development; omit it for production.
 # OAuth callbacks and processing switches are code-owned in lib/zoho/config.js.
-# Discovery additionally uses NEXT_PUBLIC_SUPABASE_ANON_KEY as gateway API key.
-# It never falls back to the host service-role credential. Rotate the reader JWT
+# Discovery passes the gateway with SUPABASE_SECRET_KEY, but every request is forced to
+# carry the reader JWT, so it runs as zoho_discovery and never as service_role. Rotate the reader JWT
 # before expiry; readiness fails closed with less than a minute remaining.
 # Existing SkillPassport database secrets remain in the trusted host for admin/ledger operations.
 # No ZOHO_DISCOVERY / ZOHO_APPROVED_EXECUTOR service bindings or new Worker services.
@@ -443,12 +444,12 @@ entrypoint = "JobIndexService"
 
 [[env.dev.services]]
 binding = "JOB_INDEX_SERVICE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 entrypoint = "JobIndexService"
 
 [[env.dev.previews.services]]
 binding = "JOB_INDEX_SERVICE"
-service = "sp-dash-2"
+service = "sp-dash-2-dev"
 entrypoint = "JobIndexService"
 
 [[env.qa.services]]
@@ -473,5 +474,87 @@ name = "JOB_INDEX_COORDINATOR"
 class_name = "JobIndexCoordinator"
 
 [[env.dev.previews.durable_objects.bindings]]
+name = "JOB_INDEX_COORDINATOR"
+class_name = "JobIndexCoordinator"
+
+# QA branch previews share QA database, R2, KV, queues and deployed services.
+# Consumers and scheduled tasks remain on the persistent QA Worker.
+# Durable Object storage is isolated per Preview (no script_name).
+# Store credentials as Preview secrets; never add them to previews.vars.
+[env.qa.previews.vars]
+ENVIRONMENT = "preview"
+SKILLPASSPORT_API_URL = "https://skillpassport-qa.pages.dev"
+PLATFORM_ORG_ID = "00000000-0000-0000-0000-000000000001"
+LTE_API_BASE_URL = "https://lte-qa.pages.dev"
+SUPABASE_URL = "https://sp-qa.db.rareminds.in"
+SSO_WORKER_URL = "https://sso-api-qa.subashini.workers.dev"
+SKILLPASSPORT_LOGIN_URL = "https://skillpassport-qa.pages.dev/login"
+
+[[env.qa.previews.services]]
+binding = "SSO"
+service = "sso-api-qa"
+entrypoint = "SsoWorker"
+
+[[env.qa.previews.services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "sp-dash-2-qa"
+
+[[env.qa.previews.services]]
+binding = "ZOHO_APPROVER_AUTHORITY"
+service = "sso-api-qa"
+entrypoint = "ZohoApproverAuthority"
+
+[[env.qa.previews.services]]
+binding = "ZOHO_CANDIDATE_DESTINATION"
+service = "sso-api-qa"
+entrypoint = "ZohoCandidateProvisioner"
+
+[[env.qa.previews.services]]
+binding = "EMBEDDING_SERVICE"
+service = "embedding-api-qa"
+entrypoint = "EmbeddingService"
+
+[[env.qa.previews.services]]
+binding = "JOB_INDEX_SERVICE"
+service = "sp-dash-2-qa"
+entrypoint = "JobIndexService"
+
+[[env.qa.previews.queues.producers]]
+binding = "MAINTENANCE_EVENTS_QUEUE"
+queue = "realtime-events-queue-qa"
+
+[[env.qa.previews.queues.producers]]
+binding = "EMAIL_QUEUE"
+queue = "email-queue-qa"
+
+[[env.qa.previews.queues.producers]]
+binding = "LTE_ASSET_VALIDATION_QUEUE"
+queue = "lte-asset-validation-qa"
+
+[[env.qa.previews.queues.producers]]
+binding = "COURSE_MANAGEMENT_UPLOAD_QUEUE"
+queue = "course-management-uploads-qa"
+
+[[env.qa.previews.queues.producers]]
+binding = "ZOHO_DISCOVERY_QUEUE"
+queue = "zoho-recruit-discovery-qa"
+
+[[env.qa.previews.queues.producers]]
+binding = "ZOHO_APPROVED_QUEUE"
+queue = "zoho-recruit-approved-qa"
+
+[[env.qa.previews.kv_namespaces]]
+binding = "RATE_LIMIT_KV"
+id = "00dd9c44924f413ca859ba9ad80b8aa7"
+
+[[env.qa.previews.r2_buckets]]
+binding = "LTE_ASSETS"
+bucket_name = "lte-qa"
+
+[[env.qa.previews.r2_buckets]]
+binding = "SKILLPASSPORT_ASSETS"
+bucket_name = "skill-echosystem-qa"
+
+[[env.qa.previews.durable_objects.bindings]]
 name = "JOB_INDEX_COORDINATOR"
 class_name = "JobIndexCoordinator"

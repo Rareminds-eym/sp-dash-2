@@ -19,7 +19,6 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Database connection details
-SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL}"
 SUPABASE_PROJECT_REF="dpooleduinyyzxgrcwko"
 DB_PASSWORD="${SUPABASE_DB_PASSWORD}"
 DB_HOST="${SUPABASE_PROJECT_REF}.supabase.co"

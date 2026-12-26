@@ -1,24 +1,26 @@
-import { createRLSClient } from '@/lib/supabase-rls';
+import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 
 
 
 export async function GET(request) {
   try {
-    const { supabase: rlsClient } = await createRLSClient(request);
+    const { error: authError } = await authenticateSSORequest(request, ['super_admin', 'admin']);
+    if (authError) return authError;
     
     const url = new URL(request.url);
     const stateFilter = url.searchParams.get('state');
 
-    let universityQuery = rlsClient.from('universities').select('id, name, state');
+    let universityQuery = supabaseAdmin.from('universities').select('id, name, state');
     if (stateFilter && stateFilter !== 'all') {
       universityQuery = universityQuery.eq('state', stateFilter);
     }
     
     const [universitiesResult, studentsResult, passportsResult] = await Promise.all([
       universityQuery,
-      rlsClient.from('students').select('id, universityId'),
-      rlsClient.from('skill_passports').select('studentId, status')
+      supabaseAdmin.from('students').select('id, universityId'),
+      supabaseAdmin.from('skill_passports').select('studentId, status')
     ]);
 
     if (universitiesResult.error) {

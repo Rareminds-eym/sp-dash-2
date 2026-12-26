@@ -1,5 +1,7 @@
 import { logAudit } from '@/lib/services/auditService';
-import { createRLSClient, getUserContext } from '@/lib/supabase-rls';
+import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { getUserContext } from '@/lib/supabase-rls';
 import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -7,13 +9,9 @@ import { v4 as uuidv4 } from 'uuid';
 
 export async function POST(request) {
   try {
-    const { supabase: rlsClient, user, error: authError } = await createRLSClient(request);
-    
-    if (!user || authError) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    
-    const userContext = await getUserContext(rlsClient, user);
+    const { user, error: authError } = await authenticateSSORequest(request, ['super_admin', 'admin']);
+    if (authError) return authError;
+    const userContext = await getUserContext(user);
     
     if (!userContext) {
       return NextResponse.json({ error: 'User context not found' }, { status: 403 });
@@ -23,7 +21,7 @@ export async function POST(request) {
     const { passportId, userId, note } = body;
 
     // Update passport status using RLS client
-    const { error: updateError } = await rlsClient
+    const { error: updateError } = await supabaseAdmin
       .from('skill_passports')
       .update({ status: 'verified' })
       .eq('id', passportId);
@@ -31,7 +29,7 @@ export async function POST(request) {
     if (updateError) throw updateError;
 
     // Log verification using RLS client
-    const { error: verifyError } = await rlsClient
+    const { error: verifyError } = await supabaseAdmin
       .from('verifications')
       .insert({
         id: uuidv4(),

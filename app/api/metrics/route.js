@@ -3,7 +3,6 @@ import { authenticateSSORequest } from '@/lib/middleware/sso-auth';
 import { getDashboardMetrics } from '@/lib/services/metricsService';
 import { addCacheHeaders } from '@/lib/services/cacheService';
 import { handleError } from '@/lib/middleware/errorHandler';
-import { supabaseAdmin } from '@/lib/supabase-admin';
 
 
 
@@ -16,7 +15,7 @@ export async function GET(request) {
     const { error } = await authenticateSSORequest(request, ['super_admin', 'admin']);
     if (error) return error;
 
-    const metrics = await getDashboardMetrics(supabaseAdmin);
+    const metrics = await getDashboardMetrics();
     const response = NextResponse.json(metrics);
     return addCacheHeaders(response, 'dynamic');
   } catch (error) {

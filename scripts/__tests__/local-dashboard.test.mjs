@@ -6,7 +6,7 @@ import { dashboardArguments, localDashboardConfig, serializeVariables } from '..
 const infrastructure = {
   name: 'sp-dash-2', compatibility_date: '2026-09-25',
   compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
-  vars: { ENVIRONMENT: 'development', NEXT_PUBLIC_SUPABASE_URL: 'https://remote.example.test', OTHER: 'preserved' },
+  vars: { ENVIRONMENT: 'development', SUPABASE_URL: 'https://remote.example.test', OTHER: 'preserved' },
   queues: { producers: [{ binding: 'ZOHO_DISCOVERY_QUEUE', queue: 'zoho-recruit-discovery-dev' }],
     consumers: [{ queue: 'zoho-recruit-discovery-dev', max_retries: 8 }] },
   kv_namespaces: [{ binding: 'RATE_LIMIT_KV', id: 'fixture' }],
@@ -15,7 +15,7 @@ const infrastructure = {
 };
 const services = [{ binding: 'SSO', service: 'sso-api', entrypoint: 'SsoWorker' },
   { binding: 'WORKER_SELF_REFERENCE', service: 'sp-dash-2' }];
-const settings = { NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321', ZOHO_CLIENT_SECRET: 'synthetic-test-value' };
+const settings = { SUPABASE_URL: 'http://127.0.0.1:54321', ZOHO_CLIENT_SECRET: 'synthetic-test-value' };
 const create = (values = settings) => localDashboardConfig(infrastructure, services, values,
   { port: 3010, main: '/fixture/workers/local-dashboard.js' });
 
@@ -33,8 +33,8 @@ test('normal startup preserves BFF/SSO identities, consumers and schedule; UI is
   assert.equal(proxy.queues.consumers, undefined);
   assert.equal(proxy.triggers, undefined);
   assert.equal(proxy.main, undefined);
-  assert.equal(worker.vars.NEXT_PUBLIC_SUPABASE_URL, settings.NEXT_PUBLIC_SUPABASE_URL);
-  assert.equal(worker.vars.SKILLPASSPORT_SUPABASE_URL, settings.NEXT_PUBLIC_SUPABASE_URL);
+  assert.equal(worker.vars.SUPABASE_URL, settings.SUPABASE_URL);
+  assert.equal(worker.vars.SUPABASE_URL, settings.SUPABASE_URL);
   assert.equal(worker.vars.LOCAL_DASHBOARD_ORIGIN, 'http://127.0.0.1:3010');
   assert.equal(worker.vars.OTHER, 'preserved');
   assert.equal(worker.vars.ZOHO_CLIENT_SECRET, undefined);
@@ -43,12 +43,12 @@ test('normal startup preserves BFF/SSO identities, consumers and schedule; UI is
 });
 
 test('local BFF refuses remote, missing, malformed and mixed database settings', () => {
-  for (const values of [{}, { NEXT_PUBLIC_SUPABASE_URL: 'https://remote.example.test' },
-    { NEXT_PUBLIC_SUPABASE_URL: 'http://localhost:54321/path' },
-    { NEXT_PUBLIC_SUPABASE_URL: 'http://user:password@localhost:54321' },
-    { ...settings, SKILLPASSPORT_SUPABASE_URL: 'https://remote.example.test' },
-    { ...settings, SUPABASE_URL: 'https://remote.example.test' }])
-    assert.throws(() => create(values), /loopback database/);
+  for (const values of [{}, { SUPABASE_URL: 'https://remote.example.test' },
+    { SUPABASE_URL: 'http://localhost:54321/path' },
+    { SUPABASE_URL: 'http://user:password@localhost:54321' },
+    { ...settings, SUPABASE_URL: 'https://remote.example.test' },
+    { NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321' }])
+    assert.throws(() => create(values), /loopback SUPABASE_URL/);
 });
 
 test('private multiline settings round-trip without shell execution or public config exposure', () => {
@@ -76,11 +76,9 @@ test('IPv6 binding uses an IPv6 loopback proxy; localhost is deterministic', () 
   assert.throws(() => dashboardArguments(['--hostname', '192.0.2.1']), /loopback or wildcard/);
 });
 
-test('conflicting local endpoints fail before rewriting database settings', () => {
-  for (const value of ['http://127.0.0.1:54322', 'https://127.0.0.1:54321'])
-    assert.throws(() => create({ ...settings, SKILLPASSPORT_SUPABASE_URL: value }), /Conflicting local database/);
-  const local = create({ ...settings, SKILLPASSPORT_SUPABASE_URL: 'http://localhost:54321' });
-  assert.equal(local.variables.NEXT_PUBLIC_SUPABASE_URL, 'http://localhost:54321');
+test('the local database URL is passed through unchanged', () => {
+  const local = create({ ...settings, SUPABASE_URL: 'http://localhost:54321' });
+  assert.equal(local.variables.SUPABASE_URL, 'http://localhost:54321');
 });
 
 test('app owns indexing objects; the UI proxy references the existing app worker namespace', () => {
