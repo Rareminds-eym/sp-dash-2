@@ -53,6 +53,7 @@ import {
   Trophy,
   Upload,
   Users,
+  Video,
   X
 } from 'lucide-react'
 import Link from 'next/link'
@@ -70,6 +71,7 @@ const initialNavigation = [
   { name: 'Verification Center', icon: FileText, href: '/passports' },
   { name: 'Recruiter Management', icon: Briefcase, href: '/recruiters' },
   { name: 'Educator Management', icon: GraduationCap, href: '/educators' },
+  { name: 'Online Sessions', icon: Video, href: '/sessions' },
   {
     name: 'Student Dashboard',
     icon: Users,

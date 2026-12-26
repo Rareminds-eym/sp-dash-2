@@ -80,35 +80,44 @@ const nextConfig = {
   },
   async headers() {
     const isDev = process.env.NODE_ENV === 'development';
-    
-    // Derive Supabase origin from environment variable
+    // Derive Supabase and SkillPassport Connect room origins from environment variables
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+    const connectUiUrl = process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL || 'https://skillpassport.rareminds.in';
     let supabaseOrigin = '';
-    
+    let connectUiOrigin = '';
+
     try {
       if (supabaseUrl) {
-        const url = new URL(supabaseUrl);
-        supabaseOrigin = url.origin;
+        supabaseOrigin = new URL(supabaseUrl).origin;
       }
     } catch (e) {
       console.warn('Invalid NEXT_PUBLIC_SUPABASE_URL:', supabaseUrl);
     }
-    
-    // Build CSP connect-src based on environment
+
+    try {
+      if (connectUiUrl) {
+        connectUiOrigin = new URL(connectUiUrl).origin;
+      }
+    } catch (e) {
+      console.warn('Invalid NEXT_PUBLIC_SKILLPASSPORT_API_URL:', connectUiUrl);
+    }
+
+    // Build CSP connect-src and frame-src based on environment
     const connectSrc = supabaseOrigin ? `'self' ${supabaseOrigin}` : `'self'`;
-    
+    const frameSrc = connectUiOrigin ? `'self' ${connectUiOrigin}` : `'self'`;
+    const mediaAllow = connectUiOrigin ? `self "${connectUiOrigin}"` : 'self';
     return [
       {
         source: "/(.*)",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
-          { 
-            key: "Content-Security-Policy", 
-            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in${supabaseOrigin ? ` ${supabaseOrigin}` : ''}; connect-src ${connectSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline';`
+          {
+            key: "Content-Security-Policy",
+            value: `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in${supabaseOrigin ? ` ${supabaseOrigin}` : ''}; connect-src ${connectSrc}; frame-src ${frameSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`
           },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Permissions-Policy", value: `camera=(${mediaAllow}), microphone=(${mediaAllow}), display-capture=(${mediaAllow}), geolocation=()` },
         ],
       },
     ];
