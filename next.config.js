@@ -79,25 +79,18 @@ const nextConfig = {
     pagesBufferLength: 2,
   },
   async headers() {
-    // Derive SkillPassport Connect room origin from environment variable (no hardcoded fallback)
-    const connectUiUrl =
-      process.env.SKILLPASSPORT_API_URL ||
-      process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL ||
-      '';
     let connectUiOrigin = '';
-
+    const connectUiUrl = process.env.SKILLPASSPORT_API_URL || process.env.NEXT_PUBLIC_SKILLPASSPORT_API_URL || '';
     try {
-      if (connectUiUrl) {
-        connectUiOrigin = new URL(connectUiUrl).origin;
-      }
-    } catch (e) {
-      console.warn('Invalid NEXT_PUBLIC_SKILLPASSPORT_API_URL:', connectUiUrl);
+      if (connectUiUrl) connectUiOrigin = new URL(connectUiUrl).origin;
+    } catch {
+      console.warn('Invalid SKILLPASSPORT_API_URL:', connectUiUrl);
     }
 
     const frameSrc = connectUiOrigin ? `'self' ${connectUiOrigin}` : `'self'`;
     const mediaAllow = connectUiOrigin ? `self "${connectUiOrigin}"` : 'self';
     const baseCsp = `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in; connect-src 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`;
-    const sessionsCsp = `default-src 'self'; img-src 'self' data: blob: https://storage-sp.rareminds.in https://skillpassport.rareminds.in; connect-src 'self'; frame-src ${frameSrc}; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;`;
+    const sessionsCsp = baseCsp.replace("frame-ancestors 'none';", `frame-src ${frameSrc}; frame-ancestors 'none';`);
 
     return [
       {
@@ -107,7 +100,7 @@ const nextConfig = {
           { key: "Content-Security-Policy", value: baseCsp },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), display-capture=(), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
       {
