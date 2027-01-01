@@ -80,7 +80,7 @@ const nextConfig = {
   },
   async headers() {
     let connectUiOrigin = '';
-    const connectUiUrl = process.env.SKILLPASSPORT_API_URL || '';
+    const connectUiUrl = process.env.SKILLPASSPORT_API_URL;
     try {
       if (connectUiUrl) connectUiOrigin = new URL(connectUiUrl).origin;
     } catch {
